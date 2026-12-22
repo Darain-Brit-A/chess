@@ -186,12 +186,13 @@ function createEngine(chess) {
     return { best: chess.uciOf(best), cp, mate, depth: reached };
   }
 
+  // Levels 1-5 are shown as 500-2500 Elo. The ratings are estimates, not measured.
   const LEVELS = [
-    { depth: 1, slack: 200 },
+    { depth: 1, slack: 350 },
     { depth: 2, slack: 80 },
     { depth: 3, slack: 25 },
     { timeMs: 500 },
-    { timeMs: 2000 },
+    { timeMs: 5000 },
   ];
 
   function pickMove(game, level = 3) {
