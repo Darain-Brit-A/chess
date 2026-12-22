@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess with free game review</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <section class="stage">
+      <div id="evalbar" hidden aria-hidden="true"><div id="evalfill"></div></div>
+      <div class="boardwrap">
+        <div id="board" role="grid" aria-label="Chess board"></div>
+        <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+      </div>
+    </section>
+
+    <aside>
+      <h1>Chess <span>free game review</span></h1>
+
+      <form id="setup">
+        <fieldset>
+          <legend>Opponent</legend>
+          <label><input type="radio" name="mode" value="cpu" checked> Computer</label>
+          <label><input type="radio" name="mode" value="two"> Two players</label>
+        </fieldset>
+        <label class="row" data-cpu>Level
+          <select name="level">
+            <option value="1">Beginner</option>
+            <option value="2">Easy</option>
+            <option value="3" selected>Medium</option>
+            <option value="4">Hard</option>
+            <option value="5">Expert</option>
+          </select>
+        </label>
+        <label class="row" data-cpu>You play
+          <select name="color">
+            <option value="w">White</option>
+            <option value="b">Black</option>
+            <option value="r">Random</option>
+          </select>
+        </label>
+        <button class="primary">Start game</button>
+      </form>
+
+      <div id="panel" hidden>
+        <p id="status" aria-live="polite"></p>
+        <p id="captured"></p>
+
+        <div id="summary" hidden>
+          <svg id="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="White's winning chances through the game"></svg>
+          <table id="scores"></table>
+          <p id="verdict" aria-live="polite"></p>
+          <label><input type="checkbox" id="showbest"> Show the best move</label>
+          <div class="buttons">
+            <button type="button" data-step="first" aria-label="First move">⏮</button>
+            <button type="button" data-step="prev" aria-label="Previous move">◀</button>
+            <button type="button" data-step="next" aria-label="Next move">▶</button>
+            <button type="button" data-step="last" aria-label="Last move">⏭</button>
+          </div>
+        </div>
+
+        <ol id="moves"></ol>
+
+        <div class="buttons">
+          <button type="button" id="review" class="primary" hidden>Review game (free)</button>
+          <button type="button" id="undo">Undo</button>
+          <button type="button" id="resign">Resign</button>
+          <button type="button" id="flip">Flip board</button>
+          <button type="button" id="new">New game</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="promotion">
+    <form method="dialog">
+      <p>Promote to</p>
+      <button value="q" aria-label="Queen">♛︎</button>
+      <button value="r" aria-label="Rook">♜︎</button>
+      <button value="b" aria-label="Bishop">♝︎</button>
+      <button value="n" aria-label="Knight">♞︎</button>
+    </form>
+  </dialog>
+
+  <script src="chess.js"></script>
+  <script src="engine.js"></script>
+  <script src="review.js"></script>
+  <script src="worker.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
