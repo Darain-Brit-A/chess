@@ -1,0 +1,79 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const createChess = require("../chess.js");
+const createEngine = require("../engine.js");
+const createReview = require("../review.js");
+const { createHandler, workerSource } = require("../worker.js");
+
+const chess = createChess(), engine = createEngine(chess), review = createReview();
+const { Game } = chess;
+
+test("finds mates and free material", () => {
+  assert.equal(engine.search(new Game("6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1"), { maxDepth: 3 }).best, "a1a8");
+  const two = engine.search(new Game("7k/8/8/8/8/8/R7/1R2K3 w - - 0 1"), { maxDepth: 4 });
+  assert.equal(two.mate, 2);
+  assert.equal(engine.search(new Game("4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1"), { maxDepth: 3 }).best, "d1d5");
+});
+
+test("every level plays a legal move and finished games give none", () => {
+  for (let level = 1; level <= 5; level++) {
+    const g = new Game();
+    assert.ok(g.move(engine.pickMove(g, level)), `level ${level}`);
+  }
+  assert.equal(engine.pickMove(new Game("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"), 3), null);
+});
+
+test("time limit is respected and the game is left unchanged", () => {
+  const g = new Game(), fen = g.fen(), start = Date.now();
+  engine.search(g, { timeMs: 200 });
+  assert.ok(Date.now() - start < 800);
+  assert.equal(g.fen(), fen);
+  assert.equal(g.stack.length, 0);
+});
+
+test("evaluation mirrors between colours", () => {
+  const white = new Game("4k3/8/8/8/8/2N5/PP6/4K3 w - - 0 1");
+  const black = new Game("4k3/pp6/2n5/8/8/8/8/4K3 b - - 0 1");
+  assert.equal(engine.evaluate(white), engine.evaluate(black));
+});
+
+test("scoring formulas", () => {
+  assert.equal(review.winPct(0), 50);
+  assert.ok(Math.abs(review.winPct(200) + review.winPct(-200) - 100) < 1e-9);
+  assert.ok(review.moveAccuracy(0) > 99.9);
+  assert.ok(review.moveAccuracy(10) > review.moveAccuracy(20));
+  const label = (loss) => review.classify({ loss });
+  assert.deepEqual([2, 5, 10, 20, 21].map(label), ["excellent", "good", "inaccuracy", "mistake", "blunder"]);
+});
+
+const run = (moves) => {
+  let result;
+  createHandler(chess, engine, review, (m) => { if (m.result) result = m.result; if (m.message) assert.fail(m.message); },
+    (f) => f())({ id: 1, type: "review", moves, timeMs: 100 });
+  return result;
+};
+
+test("review flags the blunder that allows mate", () => {
+  const r = run(["f2f3", "e7e5", "g2g4", "d8h4"]);
+  assert.equal(r.moves[2].label, "blunder");
+  assert.equal(r.moves[3].label, "best");
+  assert.equal(r.moves[3].loss, 0);
+  assert.equal(r.moves[3].evalWhite, 0);
+  assert.ok(r.accuracy.b > r.accuracy.w);
+});
+
+test("one-move game", () => {
+  const r = run(["e2e4"]);
+  assert.equal(r.moves.length, 1);
+  assert.equal(r.accuracy.b, null);
+});
+
+test("worker source is self-contained", () => {
+  const sent = [];
+  const context = vm.createContext({ postMessage: (m) => sent.push(m), setTimeout: (f) => f() });
+  vm.runInContext(workerSource([createChess, createEngine, createReview]), context);
+  context.onmessage({ data: { id: 7, type: "move", moves: [], level: 1 } });
+  assert.equal(sent[0].type, "move", sent[0].message);
+  assert.ok(sent[0].move);
+});
