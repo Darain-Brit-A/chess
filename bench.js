@@ -1,6 +1,6 @@
 // Plays one engine against another to measure strength.
 //   node bench.js [ref] [ms] [workers]   working tree against a git ref (default HEAD)
-//   node bench.js --ladder               each level against the one below it
+//   node bench.js --ladder [from] [to]   each level against the one below it
 const { execFileSync, fork } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -84,7 +84,8 @@ if (process.argv[2] === "--play") {
   (async () => {
     if (ladder) {
       console.log("Level 5 is limited to 1 second a move here.");
-      for (let level = 1; level < 5; level++) report(`level ${level + 1} against ${level}`, await match(["ladder", level]));
+      const [from = 1, to = 5] = process.argv.slice(3).map(Number);
+      for (let level = from; level < to; level++) report(`level ${level + 1} against ${level}`, await match(["ladder", level]));
     } else {
       report(`working tree against ${ref}, ${ms} ms a move`, await match(["ref", ref, ms]));
     }

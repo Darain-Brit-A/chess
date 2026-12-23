@@ -19,8 +19,8 @@ A chess game that runs entirely in your browser. No install, no account, no depe
 
 ## Notes
 
-- The Elo ratings are rough estimates that have not been measured. The 2000 and 2500 settings are likely weaker than their numbers.
-- The review uses the built-in engine, which suits casual games. It is much weaker than Stockfish, so it can misjudge deep tactics. Accuracy numbers will not match other sites.
+- The Elo numbers are labels, not measured ratings. In self-play each level clearly beats the one below it, but the gaps are uneven and often bigger than 500 points (`node bench.js --ladder`).
+- The review uses the built-in engine. It is much weaker than Stockfish, so it can misjudge deep tactics. Accuracy numbers will not match other sites.
 - Threefold repetition and the fifty-move rule end the game automatically (official rules require a player to claim them).
 
 ## Tests

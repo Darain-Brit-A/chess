@@ -352,8 +352,8 @@ function createEngine(chess) {
   // Levels 1-3 pick at random among moves within `slack` of the best at a fixed depth.
   const LEVELS = [
     { depth: 1, slack: 350 },
-    { depth: 2, slack: 80 },
-    { depth: 3, slack: 25 },
+    { depth: 1, slack: 130 },
+    { depth: 2, slack: 90 },
     { depth: 6, timeMs: 2000 },
     { timeMs: 5000 },
   ];
