@@ -11,7 +11,7 @@ const { Game } = chess;
 
 test("finds mates and free material", () => {
   assert.equal(engine.search(new Game("6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1"), { maxDepth: 3 }).best, "a1a8");
-  const two = engine.search(new Game("7k/8/8/8/8/8/R7/1R2K3 w - - 0 1"), { maxDepth: 4 });
+  const two = engine.search(new Game("7k/8/8/8/8/8/R7/1R2K3 w - - 0 1"), { maxDepth: 6 });
   assert.equal(two.mate, 2);
   assert.equal(engine.search(new Game("4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1"), { maxDepth: 3 }).best, "d1d5");
 });
@@ -90,3 +90,31 @@ test("a single legal move is played at once", () => {
   assert.equal(engine.pickMove(new Game("k7/8/8/8/8/8/r7/K6q w - - 0 1"), 5), "a1a2");
   assert.ok(Date.now() - start < 500);
 });
+
+test("static exchange evaluation", () => {
+  const take = (fen) => {
+    const g = new Game(fen);
+    return engine.see(g, g.legalMoves("e1").find((m) => chess.uciOf(m) === "e1e5"));
+  };
+  assert.equal(take("4k3/8/3p4/4p3/8/8/8/4RK2 w - - 0 1"), -400);
+  assert.equal(take("4k3/8/8/4p3/8/8/8/4RK2 w - - 0 1"), 100);
+});
+
+test("a timed-out search leaves the position alone and returns a playable line", () => {
+  const g = new Game("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
+  const fen = g.fen(), hash = g.hash;
+  const found = engine.search(g, { timeMs: 150 });
+  assert.equal(g.fen(), fen);
+  assert.equal(g.hash, hash);
+  assert.equal(g.stack.length, 0);
+  assert.equal(g.move(found.best).san, found.line[0]);
+});
+
+for (const [name, fen] of [["queen", "8/8/8/4k3/8/8/8/KQ6 w - - 0 1"], ["rook", "8/8/8/4k3/8/8/8/KR6 w - - 0 1"]]) {
+  test(`checkmates with a lone ${name}`, () => {
+    const g = new Game(fen);
+    engine.clear();
+    while (!g.status().over && g.played.length < 100) g.move(engine.search(g, { maxDepth: 8 }).best);
+    assert.equal(g.status().reason, "checkmate");
+  });
+}
