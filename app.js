@@ -40,7 +40,10 @@
   const book = createOpenings();
   const BOOK_PLIES = [2, 4, 8, 12, 12]; // how long each level follows the book
   let startFen; // undefined for a normal game
-  let busy = false; // is the worker searching?
+  let busy = false; // is the built-in engine searching?
+  // Stockfish does the review and the 1500+ levels. The built-in engine covers the
+  // easy levels, and everything if Stockfish cannot start.
+  let fish = null, fishBusy = false, fishBroken = typeof STOCKFISH === "undefined";
   let retry = null; // { game, move, note, done } while practising a mistake
   let clock = null; // { w, b, since } in milliseconds
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -90,6 +93,27 @@
       onReply(m);
     };
     const request = { ...message, fen: startFen, id };
+    if (!fishBroken && (message.type !== "move" || message.level >= 3)) {
+      const fail = () => {
+        fishBroken = true;
+        fish?.terminate();
+        fish = null;
+        fishBusy = false;
+        if (id === job) ask(message, onReply);
+      };
+      try {
+        fish ??= startStockfish(STOCKFISH, fail);
+      } catch {
+        return fail();
+      }
+      fishBusy = true;
+      const engine = fish;
+      engine.ready.then(() => id === job && stockfishHandle(chess, createReview(), engine, request, (m) => {
+        if (m.type !== "progress") fishBusy = false;
+        receive(m);
+      })).catch(fail);
+      return;
+    }
     try {
       if (!worker) {
         const url = URL.createObjectURL(new Blob([workerSource([createChess, createEngine, createReview])], { type: "text/javascript" }));
@@ -114,6 +138,12 @@
       worker?.terminate();
       worker = null;
       busy = false;
+    }
+    // A search cannot be interrupted part way here, so start a fresh engine.
+    if (fishBusy) {
+      fish.terminate();
+      fish = null;
+      fishBusy = false;
     }
   }
 
