@@ -33,6 +33,32 @@ function createReview() {
   // Winning chance given up by a move; `after` is the analysed position it led to.
   const lossAfter = (winBefore, after) => Math.max(0, winBefore - (100 - winOf(after)));
 
+  // Centipawns for the side to move, with mates and finished games on the same scale.
+  const scoreOf = (p) => p.terminal ? (p.terminal === "checkmate" ? -3000 : 0)
+    : p.mate !== null && p.mate !== undefined ? (p.mate > 0 ? 3000 : -3000) : Math.max(-2000, Math.min(2000, p.cp));
+
+  // Label one move from the positions before and after it. Winning chances alone let a
+  // missed mate or a lost queen pass when the game is already decided, hence the floors.
+  function grade(before, after, { isBest = false, forced = false } = {}) {
+    const best = isBest || after.terminal === "checkmate";
+    const loss = best ? 0 : lossAfter(winOf(before), after);
+    const missedMate = !best && before.mate > 0 && before.mate <= 3 && !(after.mate < 0) ? before.mate : null;
+    let label = classify({ loss, isBest: best, forced });
+    if (missedMate && ["excellent", "good", "inaccuracy"].includes(label)) label = "mistake";
+    const kept = -scoreOf(after);
+    if (["excellent", "good"].includes(label) && scoreOf(before) - kept >= 300 && kept < 600) label = "inaccuracy";
+    return { label, loss, isBest: best, missedMate };
+  }
+
+  // An evaluation in words or pawns, from White's side.
+  function evalText(p, turn) {
+    const side = (color) => color === "w" ? "White" : "Black", other = turn === "w" ? "b" : "w";
+    if (p.terminal) return p.terminal === "checkmate" ? "checkmate" : "draw";
+    if (p.mate !== null && p.mate !== undefined) return `${side(p.mate > 0 ? turn : other)} mates in ${Math.abs(p.mate)}`;
+    const pawns = (turn === "w" ? p.cp : -p.cp) / 100;
+    return (pawns > 0.05 ? "+" : "") + (Math.abs(pawns) < 0.05 ? 0 : pawns).toFixed(1);
+  }
+
   // positions: one per board state (moves.length + 1), moves: {uci, san, color, forced}
   function buildReview(positions, moves) {
     const lists = { w: [], b: [] }, counts = { w: {}, b: {} };
@@ -42,17 +68,19 @@ function createReview() {
     };
     const out = moves.map((m, i) => {
       const before = positions[i];
+      const after = positions[i + 1], other = m.color === "w" ? "b" : "w";
       // Delivering mate is always a best move, whichever mate the engine preferred.
-      const isBest = m.uci === before.best || positions[i + 1].terminal === "checkmate";
-      const loss = isBest ? 0 : lossAfter(winOf(before), positions[i + 1]);
-      const label = classify({ loss, isBest, forced: m.forced });
+      const { label, loss, isBest, missedMate } = grade(before, after, { isBest: m.uci === before.best, forced: m.forced });
       const accuracy = moveAccuracy(loss);
       if (!m.forced) lists[m.color].push(accuracy);
       counts[m.color][label] = (counts[m.color][label] || 0) + 1;
       return {
         ply: i + 1, san: m.san, uci: m.uci, color: m.color, label, loss, accuracy,
         best: isBest ? m.uci : before.best, bestSan: isBest ? m.san : before.bestSan, evalWhite: white(i + 1),
-        line: isBest ? [] : before.line || [], winBefore: winOf(before),
+        line: isBest ? [] : before.line || [], missedMate,
+        evalBefore: evalText(before, m.color), evalAfter: evalText(after, other),
+        reply: after.line || [], allowsMate: !isBest && after.mate > 0 ? after.mate : null,
+        before: { cp: before.cp, mate: before.mate },
       };
     });
     return {
@@ -63,7 +91,7 @@ function createReview() {
     };
   }
 
-  return { winPct, moveAccuracy, classify, lossAfter, buildReview };
+  return { winPct, moveAccuracy, classify, lossAfter, grade, evalText, buildReview };
 }
 
 if (typeof module !== "undefined") module.exports = createReview;

@@ -109,3 +109,8 @@ test("rejects bad input", () => {
   }
   assert.ok(validFen(new Game().fen()));
 });
+
+test("PGN accepts long algebraic moves and e.p.", () => {
+  const { parsePgn } = require("../chess.js")();
+  assert.deepEqual(parsePgn("1. e2-e4 a6 2. e4-e5 d5 3. exd6 e.p.").moves, ["e2e4", "a7a6", "e4e5", "d7d5", "e5d6"]);
+});

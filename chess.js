@@ -103,6 +103,7 @@ function createChess() {
     // Is there a legal en passant capture by `side` onto `target`?
     canTakeEp(target, side) {
       const b = this.board, pawnSq = target + (side ? 16 : -16);
+      if (b[pawnSq] !== (PAWN | ((side ^ 1) << 3))) return false;
       for (const df of [-1, 1]) {
         const from = pawnSq + df;
         if (from & 0x88 || b[from] !== (PAWN | (side << 3))) continue;
@@ -387,14 +388,14 @@ function createChess() {
     if (fen && !validFen(fen)) throw new Error("The starting position is not valid");
     const game = new Game(fen), moves = [];
     let result = tags.Result || "*";
-    for (const token of body.replace(/\$\d+/g, " ").replace(/\d+\s*\.+/g, " ").split(/\s+/)) {
+    for (const token of body.replace(/\$\d+|\be\.p\./g, " ").replace(/\d+\s*\.+/g, " ").split(/\s+/)) {
       if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(token)) { result = token; break; }
       const word = token.replace(/[!?+#]+$/g, "");
       if (!word) continue;
       const legal = game.legalMoves();
       let found = [];
       const castle = /^[O0]-[O0](-[O0])?$/.exec(word);
-      const parts = /^([NBRQK])?([a-h])?([1-8])?x?([a-h][1-8])(?:=?([NBRQ]))?$/.exec(word);
+      const parts = /^([NBRQK])?([a-h])?([1-8])?[x-]?([a-h][1-8])(?:=?([NBRQ]))?$/.exec(word);
       if (castle) found = legal.filter((m) => m.flags & (castle[1] ? CASTLE_Q : CASTLE_K));
       else if (parts) {
         const [, piece = "P", file, rank, to, promotion = ""] = parts;
@@ -406,7 +407,7 @@ function createChess() {
       moves.push(uciOf(found[0]));
       game.make(found[0]);
     }
-    if (!moves.length) throw new Error("No moves found");
+    if (!moves.length) throw new Error("No moves found. Paste a PGN or a FEN.");
     return { tags, fen, moves, result: /^(1-0|0-1|1\/2-1\/2)$/.test(result) ? result : "*" };
   }
 

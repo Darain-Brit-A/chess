@@ -98,7 +98,8 @@ button.primary:not(.sq) { height: 40px; background: var(--pen); border-color: va
 #captured .piece + .piece { margin-left: -8px; }
 #captured .piece.w { stroke-width: 2; }
 
-#verdict { min-height: 60px; margin: 0 0 8px; }
+#verdict { min-height: 80px; margin: 0 0 8px; }
+.evals { color: var(--ink-2); white-space: nowrap; }
 #opening { margin: 0; min-height: 20px; font-size: 13px; color: var(--ink-2); flex: none; }
 #clocks { display: flex; justify-content: space-between; gap: 16px; flex: none; font: 400 28px/32px var(--fig); }
 #clocks div { border-bottom: 3px solid transparent; }
@@ -129,8 +130,8 @@ summary:focus-visible, textarea:focus-visible { outline: 2px solid var(--pen); o
 #moves button[aria-current="true"]::after { content: ""; position: absolute; inset: 1px -4px; pointer-events: none; border: 2px solid var(--pen); border-radius: 50% 46% 52% 48% / 58% 52% 60% 50%; transform: rotate(-1.5deg); }
 
 #scores { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; flex: none; }
-#scores th, #scores td { padding: 0; text-align: right; font-weight: 400; width: 25%; }
-#scores th:first-child, #scores td:first-child { text-align: left; width: 50%; }
+#scores th, #scores td { padding: 0; text-align: right; font-weight: 400; width: 30%; }
+#scores th:first-child, #scores td:first-child { text-align: left; width: 40%; }
 #scores .accuracy td { font: 400 28px/32px var(--fig); padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
 #scores .accuracy td:first-child { font: 13px/20px "Segoe UI", system-ui, sans-serif; }
 
@@ -150,6 +151,7 @@ summary:focus-visible, textarea:focus-visible { outline: 2px solid var(--pen); o
 dialog { background: var(--sheet); color: var(--ink); border: 1px solid var(--edge); border-radius: 4px; padding: 16px; text-align: center; }
 dialog p { margin: 0 0 12px; }
 dialog button:not(.sq) { width: 64px; height: 64px; padding: 4px; background: var(--light); }
+dialog button.cancel:not(.sq) { display: block; width: 100%; height: 36px; margin-top: 8px; background: none; }
 dialog::backdrop { background: rgb(24 33 31 / .45); }
 
 @media (pointer: coarse) {

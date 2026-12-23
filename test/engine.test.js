@@ -144,3 +144,20 @@ test("a small clock budget is respected", () => {
   engine.pickMove(new Game(), 5, 80);
   assert.ok(Date.now() - start < 400);
 });
+
+test("a missed mate is not a good move", () => {
+  const before = { cp: 99999, mate: 1 }, after = { cp: -900, mate: null };
+  const g = review.grade(before, after);
+  assert.equal(g.label, "mistake");
+  assert.equal(g.missedMate, 1);
+});
+
+test("throwing away material counts even in a lost game", () => {
+  assert.equal(review.grade({ cp: -600, mate: null }, { cp: 1500, mate: null }).label, "inaccuracy");
+  assert.equal(review.grade({ cp: 1500, mate: null }, { cp: -1100, mate: null }).label, "excellent");
+});
+
+test("evaluations are written from White's side", () => {
+  assert.equal(review.evalText({ cp: 120, mate: null }, "b"), "-1.2");
+  assert.equal(review.evalText({ cp: 0, mate: 2 }, "b"), "Black mates in 2");
+});

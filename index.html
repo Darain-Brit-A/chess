@@ -75,9 +75,8 @@
         <div id="clocks" hidden><div id="clockw"></div><div id="clockb"></div></div>
         <div id="captured" role="img"></div>
 
-        <div id="summary" hidden>
-          <p id="verdict" aria-live="polite"></p>
-          <div class="steps">
+        <p id="verdict" aria-live="polite" hidden></p>
+        <div class="steps" hidden>
             <div class="joined">
               <button type="button" data-step="first" aria-label="First move"><svg viewBox="0 0 16 16"><path d="M4 3.5v9M12 3.5L7.5 8l4.5 4.5"/></svg></button>
               <button type="button" data-step="prev" aria-label="Previous move"><svg viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg></button>
@@ -86,9 +85,8 @@
               <button type="button" id="nextbad" aria-label="Next mistake" title="Next mistake">??</button>
             </div>
             <label><input type="checkbox" id="showbest"> Best move</label>
-          </div>
-          <svg id="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="White's winning chances through the game"></svg>
         </div>
+        <svg id="graph" hidden viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="White's winning chances through the game"></svg>
 
         <ol id="moves"></ol>
         <table id="scores" hidden></table>
@@ -113,6 +111,7 @@
       <button value="r" aria-label="Rook"></button>
       <button value="b" aria-label="Bishop"></button>
       <button value="n" aria-label="Knight"></button>
+      <button value="" class="cancel">Cancel</button>
     </form>
   </dialog>
 

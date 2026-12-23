@@ -53,7 +53,7 @@
   const store = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(value)); } catch {} };
   const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
   const uciList = () => game.history().map((m) => m.uci);
-  const save = () => store("chess.game", { moves: uciList(), fen: startFen, opts, flipped, result, clock: clock && { w: left("w"), b: left("b") } });
+  const save = () => store("chess.game", { moves: uciList(), fen: startFen, opts, flipped, result, report, ply, clock: clock && { w: left("w"), b: left("b") } });
   let audible = load("chess.sound") !== false, audio = null;
 
   function knock(freq, at) {
@@ -132,6 +132,17 @@
     }
   }
 
+  // Stockfish takes a few seconds to load, so it starts before it is first needed.
+  function warm() {
+    if (fishBroken || fish) return;
+    try {
+      fish = startStockfish(STOCKFISH, () => { fishBroken = true; fish = null; });
+      fish.ready.catch(() => {});
+    } catch {
+      fishBroken = true;
+    }
+  }
+
   function stopEngine() {
     job++;
     if (busy) {
@@ -144,6 +155,7 @@
       fish.terminate();
       fish = null;
       fishBusy = false;
+      warm();
     }
   }
 
@@ -224,7 +236,7 @@
 
   // The losing king tips over, as at a real board.
   function loser() {
-    if (phase !== "over" || report || !["1-0", "0-1"].includes(result.result)) return null;
+    if (phase !== "over" || report || ply < game.history().length || !["1-0", "0-1"].includes(result.result)) return null;
     const color = result.result === "1-0" ? "b" : "w";
     return [...squares.keys()].find((n) => { const p = game.pieceAt(n); return p?.type === "k" && p.color === color; });
   }
@@ -243,7 +255,10 @@
   const live = () => retry?.game ?? game; // the game that input moves
 
   function shown() {
-    if (!report) return { position: game, last: ply ? game.history()[ply - 1] : null };
+    if (!report) {
+      const history = game.history();
+      return { position: ply < history.length ? replay(ply) : game, last: ply ? history[ply - 1] : null };
+    }
     if (retry) return { position: retry.game, last: retry.game.history().at(-1) };
     const showBest = $("showbest").checked && ply > 0;
     const count = showBest ? ply - 1 : ply;
@@ -307,7 +322,7 @@
     $("result").hidden = phase !== "over" || !!report;
     if (phase === "setup") return;
     $("result").textContent = result?.result === "1/2-1/2" ? "\u00bd-\u00bd" : result?.result ?? "";
-    $("opening").textContent = startFen ? "" : book.name(uciList().slice(0, report ? ply : undefined));
+    $("opening").textContent = startFen ? "" : book.name(uciList().slice(0, ply));
     drawClocks();
     // Progress updates would flood a screen reader.
     $("status").setAttribute("aria-live", phase === "reviewing" ? "off" : "polite");
@@ -346,8 +361,8 @@
       button.type = "button";
       button.textContent = `${move.san} ${label ? SYMBOL[label] : ""}`.trim();
       if (label) { button.className = label; button.title = LABEL[label]; }
-      button.disabled = !report;
-      if (report && ply === i + 1) button.setAttribute("aria-current", "true");
+      button.disabled = phase === "play";
+      if (phase !== "play" && ply === i + 1) button.setAttribute("aria-current", "true");
       button.onclick = () => goTo(i + 1);
       item.append(button);
       return item;
@@ -355,10 +370,12 @@
     const current = $("moves").querySelector('[aria-current="true"]');
     const list = $("moves");
     if (hadFocus) current?.focus({ preventScroll: true });
-    if (!report) list.scrollTop = list.scrollHeight;
-    else if (current) list.scrollTop = current.offsetTop - list.offsetTop - list.clientHeight / 2;
+    if (current) list.scrollTop = current.offsetTop - list.offsetTop - list.clientHeight / 2;
+    else list.scrollTop = phase === "play" ? list.scrollHeight : 0;
 
-    $("summary").hidden = $("scores").hidden = !report;
+    $("verdict").hidden = $("graph").hidden = $("scores").hidden = !report;
+    document.querySelector(".steps").hidden = phase === "play" || !history.length;
+    $("nextbad").hidden = $("showbest").parentElement.hidden = !report;
     $("evalbar").hidden = !report;
     if (report) renderReport();
 
@@ -386,7 +403,8 @@
       `<line x1="0" y1="50" x2="300" y2="50" stroke="#7c8784" vector-effect="non-scaling-stroke"/>` +
       `<line x1="${x(ply)}" y1="0" x2="${x(ply)}" y2="100" stroke="#3f7bd9" stroke-width="2" vector-effect="non-scaling-stroke"/>` + dots.join("");
 
-    $("evalfill").style.transform = `scaleY(${evals[ply] / 100})`;
+    // With the best move shown, the board is one ply back, so the bar is too.
+    $("evalfill").style.transform = `scaleY(${evals[$("showbest").checked && ply ? ply - 1 : ply] / 100})`;
     $("evalbar").classList.toggle("flipped", flipped);
 
     const percent = (v) => v === null ? "–" : v.toFixed(1) + "%";
@@ -406,11 +424,22 @@
     };
     const found = [count("mistake"), count("blunder")].filter(Boolean).join(" and ");
     if (retry) { $("verdict").textContent = retry.note; $("showbest").disabled = true; return; }
-    const follow = move?.line?.slice(1, 6).join(" ");
-    $("verdict").innerHTML = !move ? (found ? `${opts.cpu ? "You made" : "This game had"} ${found}. Press ?? to jump to each.` : "No mistakes or blunders.") :
-      `<span class="${move.label}">${SYMBOL[move.label]} <b>${move.san}</b>: ${LABEL[move.label]}</span>` +
-      (move.uci === move.best ? "" : `<br>Best was <b>${move.bestSan}</b>${follow ? `, then ${follow}` : ""}.`);
+    $("verdict").innerHTML = !move ? (found ? `${opts.cpu ? "You made" : "This game had"} ${found}. Press ?? to jump to each.` : "No mistakes or blunders.") : explain(move);
     $("showbest").disabled = !move;
+  }
+
+  // What the move cost, what it allows and what was better.
+  function explain(move) {
+    const lines = [`<span class="${move.label}">${SYMBOL[move.label]} <b>${move.san}</b>: ${LABEL[move.label]}</span>`,
+      `<span class="evals">Evaluation ${move.evalBefore} \u2192 ${move.evalAfter}</span>`];
+    const reply = move.reply.slice(0, 4).join(" ");
+    if (move.missedMate) lines.push(`Missed mate in ${move.missedMate}.`);
+    if (["inaccuracy", "mistake", "blunder"].includes(move.label) && reply) {
+      lines.push(move.allowsMate ? `Allows mate in ${move.allowsMate}: ${reply}.` : `The reply is ${reply}.`);
+    }
+    const follow = move.line.slice(1, 4).join(" ");
+    if (move.uci !== move.best) lines.push(`Best was <b>${move.bestSan}</b>${follow ? `, then ${follow}` : ""}.`);
+    return lines.join("<br>");
   }
 
   // Against the computer only your own mistakes are worth jumping to.
@@ -452,7 +481,7 @@
       stopEngine();
       const data = new FormData($("setup"));
       const color = data.get("color");
-      opts = { cpu: data.get("mode") === "cpu", level: Number(data.get("level")), human: color === "r" ? "w" : color, time: null };
+      opts = { cpu: data.get("mode") === "cpu", level: Number(data.get("level")), human: color === "r" ? "w" : color, time: data.get("time") ? data.get("time").split("+").map(Number) : null };
       $("paste").value = "";
       return begin(text.trim());
     }
@@ -528,6 +557,7 @@
   function finish(outcome) {
     if (clock) { const color = running(); if (color) clock[color] = Math.max(0, left(color)); }
     stopEngine();
+    ply = game.history().length;
     result = outcome;
     phase = "over";
     selected = null;
@@ -541,7 +571,7 @@
     if (options[0].promotion) {
       const dialog = $("promotion");
       dialog.returnValue = "";
-      for (const button of dialog.querySelectorAll("button")) button.innerHTML = pieceSvg(button.value, target.turn);
+      for (const button of dialog.querySelectorAll("button:not(.cancel)")) button.innerHTML = pieceSvg(button.value, target.turn);
       const turns = target.history().length;
       dialog.showModal();
       await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
@@ -601,8 +631,8 @@
     ask({ type: "judge", moves: [...uciList().slice(0, move.ply - 1), uci], timeMs: 500 }, (answer) => {
       if (retry !== current) return;
       if (answer.type === "error") return solve("Could not check that move. Try again.", false);
-      const loss = createReview().lossAfter(move.winBefore, answer.position);
-      if (loss <= 5) solve(`${record.san} is good too. The engine liked ${move.bestSan}.`, true);
+      const { label } = createReview().grade(move.before, answer.position);
+      if (["excellent", "good"].includes(label)) solve(`${record.san} is good too. The engine liked ${move.bestSan}.`, true);
       else solve(`${record.san} still loses ground. Try again.`, false);
     });
   }
@@ -623,15 +653,18 @@
         phase = "over";
         report = reply.result;
         ply = 0;
+        $("showbest").checked = false;
+        save();
         render();
       }
     });
   }
 
   function goTo(target) {
-    if (!report) return;
+    if (phase === "play" || phase === "setup") return;
     stopRetry();
-    ply = Math.max(0, Math.min(report.moves.length, target));
+    $("showbest").checked = false;
+    ply = Math.max(0, Math.min(game.history().length, target));
     render();
   }
 
@@ -694,7 +727,7 @@
     e.target.tabIndex = 0;
   });
   $("board").addEventListener("keydown", (e) => {
-    if ((report && !retry) || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (((phase === "over" || phase === "reviewing") && !retry) || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Escape" && selected) { selected = null; render(); squares.get(cursor).focus(); return; }
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (!delta) return;
@@ -748,7 +781,7 @@
   $("review").onclick = startReview;
   $("open").onclick = () => openText($("paste").value);
   $("retry").onclick = () => { if (retry) { stopRetry(); render(); } else startRetry(); };
-  addEventListener("pagehide", () => { if (phase === "play") save(); });
+  addEventListener("pagehide", () => { if (phase === "play" || report) save(); });
   $("showbest").onchange = render;
 
   const step = { first: () => 0, prev: () => ply - 1, next: () => ply + 1, last: () => Infinity };
@@ -757,8 +790,8 @@
       const from = ply;
       goTo(step[button.dataset.step]());
       // Only a single step forward slides; arrow keys never animate.
-      if (button.dataset.step === "next" && ply === from + 1 && !$("showbest").checked) {
-        const { uci } = report.moves[ply - 1];
+      if (button.dataset.step === "next" && ply === from + 1) {
+        const { uci } = game.history()[ply - 1];
         slide(uci.slice(0, 2), uci.slice(2, 4));
       }
     };
@@ -784,7 +817,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const action = { ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last" }[e.key];
-    if (!report || retry || !action || e.target.closest("textarea")) return;
+    if (phase === "play" || phase === "setup" || retry || !action || e.target.closest("textarea, input")) return;
     e.preventDefault();
     goTo(step[action]());
   });
@@ -815,9 +848,19 @@
     ply = moves.length;
     buildBoard();
     if (["resign", "timeout", "imported"].includes(saved.result?.reason)) { finish(saved.result); render(); } else afterMove();
+    // A finished review comes back too, if it belongs to these moves.
+    const old = saved.report;
+    if (phase === "over" && old?.moves?.length === moves.length && old.moves.every((m, i) => m.uci === moves[i] && m.reply) &&
+      !JSON.stringify(old).includes("<")) {
+      report = old;
+      ply = Math.max(0, Math.min(moves.length, Number(saved.ply) || 0));
+      save();
+      render();
+    }
     return true;
   }
 
   showSound();
+  warm();
   if (!restore()) { buildBoard(); render(); }
 })();
