@@ -2,13 +2,34 @@
 (() => {
   const chess = createChess();
   const $ = (id) => document.getElementById(id);
-  const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+  // Our own piece drawings (45x45). Later paths cover the outlines of earlier ones.
+  const BASE = "M13 34h19a2 2 0 0 1 2 2v3.5H11V36a2 2 0 0 1 2-2z";
+  const FOOT = "M15.5 29.5h14l1.5 4.5H14z";
+  const BAND = "M14 27h17a1.25 1.25 0 0 1 0 2.5H14a1.25 1.25 0 0 1 0-2.5z";
+  const PIECE = {
+    p: [BASE, "M19 21.5h7c.4 5.5 2 9.5 5 12.5H14c3-3 4.6-7 5-12.5z",
+      "M22.5 8a5.75 5.75 0 1 1 0 11.5a5.75 5.75 0 1 1 0-11.5z",
+      "M16.5 19h12a1.25 1.25 0 0 1 0 2.5h-12a1.25 1.25 0 0 1 0-2.5z"],
+    r: [BASE, "M15.5 19h14l1.5 15H14z", "M12 8h5v3.5h3V8h5v3.5h3V8h5v8l-3 3H15l-3-3z"],
+    n: [BASE, "M14 34c0-4.5 2.2-7 5-9.4 1.2-1 1.8-2.2 1.8-3.6-2 1.6-4 2-6 2.2l-2.2 2.3c-1 .9-2.4.7-3.1-.4l-1-1.7c-.5-.9-.4-1.9.2-2.7l5.2-7.2c.5-3 2.2-5.3 4.8-6.6L19.5 4l4.3 2.9c6 1.4 9.2 6.6 9.2 13.6 0 5-.8 9.3-2 13.5z",
+      "M17.5 13.2a.8 .8 0 1 1 0 1.6a.8 .8 0 1 1 0-1.6z", "M25 11.5c3 2.2 4.3 5.4 4.2 9.8"],
+    b: [BASE, "M18.5 24h8c.3 4.5 1.8 7.5 4.5 10H14c2.7-2.5 4.2-5.5 4.5-10z",
+      "M22.5 4.5a2 2 0 1 1 0 4a2 2 0 1 1 0-4z",
+      "M22.5 8c4.5 3.2 7 6.6 7 9.8 0 2.4-1 4.2-2.5 5.2h-9c-1.5-1-2.5-2.8-2.5-5.2 0-3.2 2.5-6.6 7-9.8z",
+      "M27.2 12.6l-4.2 5.4", "M17 22h11a1.25 1.25 0 0 1 0 2.5H17a1.25 1.25 0 0 1 0-2.5z"],
+    q: [BASE, FOOT, "M14 27L9.5 13l6.8 6L22.5 8.5l6.2 10.5 6.8-6L31 27z",
+      "M9.5 9.5a2 2 0 1 1 0 4a2 2 0 1 1 0-4z", "M22.5 5a2 2 0 1 1 0 4a2 2 0 1 1 0-4z",
+      "M35.5 9.5a2 2 0 1 1 0 4a2 2 0 1 1 0-4z", BAND],
+    k: [BASE, FOOT, "M21.25 4h2.5v2.75h2.75v2.5h-2.75V13h-2.5V9.25H18.5v-2.5h2.75z",
+      "M14 27L11.5 17c-.4-2 .8-3.5 2.8-3.9 5.4-1.1 11-1.1 16.4 0 2 .4 3.2 1.9 2.8 3.9L31 27z", BAND],
+  };
+  const pieceSvg = (type, color) =>
+    `<svg class="piece ${color}" viewBox="0 0 45 45" aria-hidden="true">${PIECE[type].map((d) => `<path d="${d}"/>`).join("")}</svg>`;
   const NAMES = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
   const COLORS = { w: "White", b: "Black" };
-  const SYMBOL = { forced: "□", best: "★", excellent: "✓", good: "·", inaccuracy: "?!", mistake: "?", blunder: "??" };
+  const SYMBOL = { forced: "□\uFE0E", best: "★\uFE0E", excellent: "✓\uFE0E", good: "", inaccuracy: "?!", mistake: "?", blunder: "??" };
   const LABEL = { forced: "Forced", best: "Best", excellent: "Excellent", good: "Good", inaccuracy: "Inaccuracy", mistake: "Mistake", blunder: "Blunder" };
   const REASON = { checkmate: "checkmate", stalemate: "stalemate", threefold: "threefold repetition", "fifty-move": "the fifty-move rule", insufficient: "insufficient material", resign: "resignation" };
-  const glyph = (type) => GLYPH[type] + "\uFE0E";
 
   let game = new chess.Game();
   let opts = { cpu: true, level: 3, human: "w" };
@@ -89,10 +110,11 @@
       el.classList.toggle("check", checked && piece?.type === "k" && piece.color === position.turn);
       el.setAttribute("aria-label", piece ? `${name}, ${COLORS[piece.color].toLowerCase()} ${NAMES[piece.type]}` : name);
       el.innerHTML =
-        (piece ? `<span class="${piece.color}">${glyph(piece.type)}</span>` : "") +
+        (piece ? pieceSvg(piece.type, piece.color) : "") +
         (el.dataset.rank ? `<span class="coord rank">${el.dataset.rank}</span>` : "") +
         (el.dataset.file ? `<span class="coord file">${el.dataset.file}</span>` : "");
     }
+    $("board").classList.toggle("live", myTurn());
     drawArrows(arrows);
     renderPanel(position);
   }
@@ -106,10 +128,14 @@
       const [x1, y1] = point(uci.slice(0, 2)), [x2, y2] = point(uci.slice(2, 4));
       const a = Math.atan2(y2 - y1, x2 - x1), at = (d, off) =>
         `${x2 - d * Math.cos(a) - off * Math.sin(a)},${y2 - d * Math.sin(a) + off * Math.cos(a)}`;
-      return `<g opacity=".8" fill="${color}" stroke="${color}"><line x1="${x1}" y1="${y1}" x2="${x2 - .3 * Math.cos(a)}" y2="${y2 - .3 * Math.sin(a)}" stroke-width=".14"/><polygon stroke="none" points="${x2},${y2} ${at(.38, .24)} ${at(.38, -.24)}"/></g>`;
+      const shaft = `x1="${x1}" y1="${y1}" x2="${x2 - .3 * Math.cos(a)}" y2="${y2 - .3 * Math.sin(a)}"`;
+      const casing = `M${x1} ${y1}L${x2 - .3 * Math.cos(a)} ${y2 - .3 * Math.sin(a)}`;
+      return `<g opacity=".9"><path d="${casing}" stroke="#fff" stroke-width=".22"/>` +
+        `<polygon fill="${color}" stroke="#fff" stroke-width=".08" points="${x2},${y2} ${at(.38, .24)} ${at(.38, -.24)}"/>` +
+        `<line ${shaft} stroke="${color}" stroke-width=".14"/></g>`;
     };
     $("arrows").innerHTML = !move ? "" :
-      (move.uci === move.best ? "" : arrow(move.uci, "#d9482f")) + arrow(move.best, "#2f7d32");
+      (move.uci === move.best ? "" : arrow(move.uci, "#c4281c")) + arrow(move.best, "#1d4e9e");
   }
 
   // ---- Side panel ----
@@ -127,7 +153,8 @@
         ? `Draw by ${REASON[result.reason]}`
         : `${result.result === "1-0" ? "White" : "Black"} wins by ${REASON[result.reason]}`;
     } else if (report) {
-      $("status").textContent = `Review · ${result.result}`;
+      const outcome = { "1-0": "White won 1-0", "0-1": "Black won 0-1", "1/2-1/2": "draw" }[result.result];
+      $("status").textContent = `Review, ${outcome}`;
     }
 
     const taken = { w: [], b: [] };
@@ -139,17 +166,18 @@
           const piece = position.pieceAt(name);
           if (piece && piece.color === color && piece.type === type) have++;
         }
-        for (let i = have; i < total; i++) taken[color].push(glyph(type));
+        for (let i = have; i < total; i++) taken[color].push(type);
       }
     }
-    $("captured").textContent = [taken.b.join(""), taken.w.join("")].filter(Boolean).join("  |  ");
-    $("captured").title = "Captured: black pieces | white pieces";
+    $("captured").innerHTML = ["b", "w"].map((c) => `<span>${taken[c].map((t) => pieceSvg(t, c)).join("")}</span>`).join("");
+    $("captured").setAttribute("aria-label",
+      `Captured: ${taken.b.length} black and ${taken.w.length} white pieces`);
 
     $("moves").replaceChildren(...history.map((move, i) => {
       const item = document.createElement("li"), button = document.createElement("button");
       const label = report?.moves[i].label;
       button.type = "button";
-      button.textContent = `${i % 2 ? "" : i / 2 + 1 + ". "}${move.san}${label ? " " + SYMBOL[label] : ""}`;
+      button.textContent = `${move.san} ${label ? SYMBOL[label] : ""}`.trim();
       if (label) { button.className = label; button.title = LABEL[label]; }
       button.disabled = !report;
       if (report && ply === i + 1) button.setAttribute("aria-current", "true");
@@ -162,7 +190,7 @@
     if (!report) list.scrollTop = list.scrollHeight;
     else if (current) list.scrollTop = current.offsetTop - list.offsetTop - list.clientHeight / 2;
 
-    $("summary").hidden = !report;
+    $("summary").hidden = $("scores").hidden = !report;
     $("evalbar").hidden = !report;
     if (report) renderReport();
 
@@ -177,24 +205,25 @@
     const points = evals.map((v, i) => `${x(i)},${100 - v}`).join(" ");
     const dots = report.moves
       .filter((m) => m.label === "mistake" || m.label === "blunder")
-      .map((m) => `<circle cx="${x(m.ply)}" cy="${100 - m.evalWhite}" r="3" fill="${m.label === "blunder" ? "#ff6f61" : "#f19a4b"}"/>`);
+      .map((m) => `<path d="M${x(m.ply)} ${100 - m.evalWhite}h.01" stroke="${m.label === "blunder" ? "#e0443a" : "#e08a2e"}" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`);
     $("graph").innerHTML =
-      `<polygon points="0,100 ${points} 300,100" fill="#f2f0e6" opacity=".85"/>` +
-      `<line x1="0" y1="50" x2="300" y2="50" stroke="#888" stroke-width=".5"/>` +
-      `<line x1="${x(ply)}" y1="0" x2="${x(ply)}" y2="100" stroke="#e0a43a" stroke-width="1.5"/>` + dots.join("");
+      `<polygon points="0,100 ${points} 300,100" fill="#f1f4ef"/>` +
+      `<line x1="0" y1="50" x2="300" y2="50" stroke="#7c8784" vector-effect="non-scaling-stroke"/>` +
+      `<line x1="${x(ply)}" y1="0" x2="${x(ply)}" y2="100" stroke="#3f7bd9" stroke-width="2" vector-effect="non-scaling-stroke"/>` + dots.join("");
 
-    $("evalfill").style.height = evals[ply] + "%";
+    $("evalfill").style.transform = `scaleY(${evals[ply] / 100})`;
     $("evalbar").classList.toggle("flipped", flipped);
 
     const percent = (v) => v === null ? "–" : v.toFixed(1) + "%";
+    const keys = Object.keys(LABEL).filter((key) => key !== "forced" || report.counts.w.forced || report.counts.b.forced);
     $("scores").innerHTML =
-      `<tr><th></th><th>White</th><th>Black</th></tr>` +
-      `<tr><td>Accuracy</td><td>${percent(report.accuracy.w)}</td><td>${percent(report.accuracy.b)}</td></tr>` +
-      Object.keys(LABEL).map((key) =>
+      `<tr><th>Accuracy</th><th>White</th><th>Black</th></tr>` +
+      `<tr class="accuracy"><td></td><td>${percent(report.accuracy.w)}</td><td>${percent(report.accuracy.b)}</td></tr>` +
+      keys.map((key) =>
         `<tr><td class="${key}">${SYMBOL[key]} ${LABEL[key]}</td><td>${report.counts.w[key] || 0}</td><td>${report.counts.b[key] || 0}</td></tr>`).join("");
 
     const move = report.moves[ply - 1];
-    $("verdict").innerHTML = !move ? "Start position. Step forward with ▶ or the arrow keys." :
+    $("verdict").innerHTML = !move ? "Start position. Step through the game with the buttons below." :
       `<span class="${move.label}">${SYMBOL[move.label]} <b>${move.san}</b>: ${LABEL[move.label]}</span>` +
       (move.uci === move.best ? "" : `<br>Best was <b>${move.bestSan}</b>.`);
     $("showbest").disabled = !move;
@@ -258,6 +287,7 @@
     if (options[0].promotion) {
       const dialog = $("promotion");
       dialog.returnValue = "";
+      for (const button of dialog.querySelectorAll("button")) button.innerHTML = pieceSvg(button.value, game.turn);
       const before = game, turns = game.history().length;
       dialog.showModal();
       await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
@@ -306,6 +336,14 @@
     render();
   }
 
+  // Before a game starts, the board faces the colour picked in the form.
+  function faceChosenColor() {
+    const form = $("setup").elements;
+    flipped = form.mode.value === "cpu" && form.color.value === "b";
+    buildBoard();
+    render();
+  }
+
   // ---- Events ----
   let dragFrom = null;
   const squareOf = (el) => el?.closest?.(".sq")?.dataset.square;
@@ -330,6 +368,7 @@
   $("setup").addEventListener("change", () => {
     const cpu = $("setup").elements.mode.value === "cpu";
     for (const el of document.querySelectorAll("[data-cpu]")) el.hidden = !cpu;
+    faceChosenColor();
   });
 
   $("undo").onclick = () => {
@@ -353,7 +392,7 @@
     phase = "setup";
     result = report = selected = null;
     ply = 0;
-    render();
+    faceChosenColor();
   };
   $("review").onclick = startReview;
   $("showbest").onchange = render;

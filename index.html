@@ -11,61 +11,67 @@
   <main>
     <section class="stage">
       <div id="evalbar" hidden aria-hidden="true"><div id="evalfill"></div></div>
-      <div class="boardwrap">
-        <div id="board" role="grid" aria-label="Chess board"></div>
-        <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
-      </div>
+      <div id="board" role="grid" aria-label="Chess board"></div>
+      <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
     </section>
 
     <aside>
-      <h1>Chess <span>free game review</span></h1>
+      <h1>Chess</h1>
 
       <form id="setup">
-        <fieldset>
+        <p class="lede">Free review after every game</p>
+        <fieldset class="seg">
           <legend>Opponent</legend>
-          <label><input type="radio" name="mode" value="cpu" checked> Computer</label>
-          <label><input type="radio" name="mode" value="two"> Two players</label>
+          <div>
+            <label><input type="radio" name="mode" value="cpu" checked>Computer</label>
+            <label><input type="radio" name="mode" value="two">Two players</label>
+          </div>
         </fieldset>
-        <label class="row" data-cpu>Rating
-          <select name="level">
-            <option value="1">500 Elo</option>
-            <option value="2">1000 Elo</option>
-            <option value="3" selected>1500 Elo</option>
-            <option value="4">2000 Elo</option>
-            <option value="5">2500 Elo</option>
-          </select>
-        </label>
-        <label class="row" data-cpu>You play
-          <select name="color">
-            <option value="w">White</option>
-            <option value="b">Black</option>
-            <option value="r">Random</option>
-          </select>
-        </label>
+        <fieldset class="seg" data-cpu>
+          <legend>Rating (Elo)</legend>
+          <div>
+            <label><input type="radio" name="level" value="1">500</label>
+            <label><input type="radio" name="level" value="2">1000</label>
+            <label><input type="radio" name="level" value="3" checked>1500</label>
+            <label><input type="radio" name="level" value="4">2000</label>
+            <label><input type="radio" name="level" value="5">2500</label>
+          </div>
+        </fieldset>
+        <fieldset class="seg" data-cpu>
+          <legend>You play</legend>
+          <div>
+            <label><input type="radio" name="color" value="w" checked>White</label>
+            <label><input type="radio" name="color" value="b">Black</label>
+            <label><input type="radio" name="color" value="r">Random</label>
+          </div>
+        </fieldset>
         <button class="primary">Start game</button>
+        <div class="ruled" aria-hidden="true"></div>
       </form>
 
       <div id="panel" hidden>
         <p id="status" aria-live="polite"></p>
-        <p id="captured"></p>
+        <div id="captured"></div>
 
         <div id="summary" hidden>
-          <svg id="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="White's winning chances through the game"></svg>
-          <table id="scores"></table>
           <p id="verdict" aria-live="polite"></p>
-          <label><input type="checkbox" id="showbest"> Show the best move</label>
-          <div class="buttons">
-            <button type="button" data-step="first" aria-label="First move">⏮</button>
-            <button type="button" data-step="prev" aria-label="Previous move">◀</button>
-            <button type="button" data-step="next" aria-label="Next move">▶</button>
-            <button type="button" data-step="last" aria-label="Last move">⏭</button>
+          <div class="steps">
+            <div class="joined">
+              <button type="button" data-step="first" aria-label="First move"><svg viewBox="0 0 16 16"><path d="M4 3.5v9M12 3.5L7.5 8l4.5 4.5"/></svg></button>
+              <button type="button" data-step="prev" aria-label="Previous move"><svg viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg></button>
+              <button type="button" data-step="next" aria-label="Next move"><svg viewBox="0 0 16 16"><path d="M6 3.5L10.5 8L6 12.5"/></svg></button>
+              <button type="button" data-step="last" aria-label="Last move"><svg viewBox="0 0 16 16"><path d="M12 3.5v9M4 3.5L8.5 8L4 12.5"/></svg></button>
+            </div>
+            <label><input type="checkbox" id="showbest"> Show best move</label>
           </div>
+          <svg id="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="White's winning chances through the game"></svg>
         </div>
 
         <ol id="moves"></ol>
+        <table id="scores" hidden></table>
 
-        <div class="buttons">
-          <button type="button" id="review" class="primary" hidden>Review game (free)</button>
+        <div class="actions">
+          <button type="button" id="review" class="primary" hidden>Review game</button>
           <button type="button" id="undo">Undo</button>
           <button type="button" id="resign">Resign</button>
           <button type="button" id="flip">Flip board</button>
@@ -78,10 +84,10 @@
   <dialog id="promotion">
     <form method="dialog">
       <p>Promote to</p>
-      <button value="q" aria-label="Queen">♛︎</button>
-      <button value="r" aria-label="Rook">♜︎</button>
-      <button value="b" aria-label="Bishop">♝︎</button>
-      <button value="n" aria-label="Knight">♞︎</button>
+      <button value="q" aria-label="Queen"></button>
+      <button value="r" aria-label="Rook"></button>
+      <button value="b" aria-label="Bishop"></button>
+      <button value="n" aria-label="Knight"></button>
     </form>
   </dialog>
 
