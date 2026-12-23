@@ -32,6 +32,7 @@
           <div>
             <label><input type="radio" name="level" value="1">500</label>
             <label><input type="radio" name="level" value="2">1000</label>
+            <label><input type="radio" name="level" value="6">1250</label>
             <label><input type="radio" name="level" value="3" checked>1500</label>
             <label><input type="radio" name="level" value="4">2000</label>
             <label><input type="radio" name="level" value="5">2500</label>
@@ -57,6 +58,14 @@
         <button class="primary">Start game</button>
         <details id="import">
           <summary>Open a game or position</summary>
+          <fieldset class="seg">
+            <legend>In a pasted game you played</legend>
+            <div>
+              <label><input type="radio" name="mine" value="" checked>Both sides</label>
+              <label><input type="radio" name="mine" value="w">White</label>
+              <label><input type="radio" name="mine" value="b">Black</label>
+            </div>
+          </fieldset>
           <textarea id="paste" rows="4" aria-label="PGN or FEN text" placeholder="Paste PGN or FEN here"></textarea>
           <button type="button" id="open">Open</button>
           <p id="pasteerror" role="alert"></p>
@@ -71,6 +80,7 @@
           <button type="button" id="sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z"/><path class="waves" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.5 6.5 0 0 1 0 9"/></svg></button>
         </div>
         <p id="said" class="sr" aria-live="polite"></p>
+        <p id="players" hidden></p>
         <p id="opening"></p>
         <div id="clocks" hidden><div id="clockw"></div><div id="clockb"></div></div>
         <div id="captured" role="img"></div>
@@ -94,6 +104,7 @@
         <div class="actions">
           <button type="button" id="review" class="primary" hidden>Review game</button>
           <button type="button" id="retry" hidden>Retry this move</button>
+          <button type="button" id="rematch" hidden>Rematch</button>
           <button type="button" id="undo">Undo</button>
           <button type="button" id="resign">Resign</button>
           <button type="button" id="flip">Flip board</button>

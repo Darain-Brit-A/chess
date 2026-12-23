@@ -30,7 +30,7 @@ function createStockfishSearch(port) {
 }
 
 // Playing strength for levels 3 to 5. Stockfish cannot be set below 1320 Elo.
-const STOCKFISH_LEVELS = { 3: { elo: 1500, ms: 600 }, 4: { elo: 2000, ms: 1200 }, 5: { elo: 2500, ms: 2500 } };
+const STOCKFISH_LEVELS = { 3: { elo: 1500, ms: 600 }, 4: { elo: 2000, ms: 1200 }, 5: { elo: 2500, ms: 2500 }, 6: { elo: 1320, ms: 200 } };
 
 async function stockfishHandle(chess, review, engine, msg, post) {
   const { id, type } = msg;

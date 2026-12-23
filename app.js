@@ -38,7 +38,11 @@
   let report = null, ply = 0, job = 0, worker = null;
   let cursor = "e2", drag = null;
   const book = createOpenings();
-  const BOOK_PLIES = [2, 4, 8, 12, 12]; // how long each level follows the book
+  const BOOK_PLIES = [2, 4, 8, 12, 12, 6]; // how long each level follows the book
+  const ELO = { 1: 500, 2: 1000, 6: 1250, 3: 1500, 4: 2000, 5: 2500 };
+  // 1250 takes about half its moves from Stockfish at its weakest and half from the 1000 engine.
+  const MIX = .5;
+  let players = null; // { white, black, date } of an imported game
   let startFen; // undefined for a normal game
   let busy = false; // is the built-in engine searching?
   // Stockfish does the review and the 1500+ levels. The built-in engine covers the
@@ -53,7 +57,7 @@
   const store = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(value)); } catch {} };
   const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
   const uciList = () => game.history().map((m) => m.uci);
-  const save = () => store("chess.game", { moves: uciList(), fen: startFen, opts, flipped, result, report, ply, clock: clock && { w: left("w"), b: left("b") } });
+  const save = () => store("chess.game", { moves: uciList(), fen: startFen, opts, flipped, result, report, ply, players, clock: clock && { w: left("w"), b: left("b") } });
   let audible = load("chess.sound") !== false, audio = null;
 
   function knock(freq, at) {
@@ -93,7 +97,7 @@
       onReply(m);
     };
     const request = { ...message, fen: startFen, id };
-    if (!fishBroken && (message.type !== "move" || message.level >= 3)) {
+    if (!fishBroken && (message.type !== "move" || message.level >= 3)) { // 6 is the 1250 mix
       const fail = () => {
         fishBroken = true;
         fish?.terminate();
@@ -114,6 +118,7 @@
       })).catch(fail);
       return;
     }
+    if (request.level === 6) request.level = 2; // the built-in engine has no 1250
     try {
       if (!worker) {
         const url = URL.createObjectURL(new Blob([workerSource([createChess, createEngine, createReview])], { type: "text/javascript" }));
@@ -322,6 +327,8 @@
     $("result").hidden = phase !== "over" || !!report;
     if (phase === "setup") return;
     $("result").textContent = result?.result === "1/2-1/2" ? "\u00bd-\u00bd" : result?.result ?? "";
+    $("players").hidden = !players;
+    $("players").textContent = players ? `${players.white} vs ${players.black}` : "";
     $("opening").textContent = startFen ? "" : book.name(uciList().slice(0, ply));
     drawClocks();
     // Progress updates would flood a screen reader.
@@ -387,6 +394,7 @@
     $("retry").textContent = retry ? "Back to review" : "Retry this move";
     $("retry").disabled = !retry && !["inaccuracy", "mistake", "blunder"].includes(move?.label);
     $("resign").hidden = phase !== "play";
+    $("rematch").hidden = phase !== "over" || !!players;
     $("undo").hidden = phase !== "play" || !!clock; // no take-backs against the clock
     $("undo").disabled = !history.length || (opts.cpu && opts.human === "b" && history.length < 2);
   }
@@ -423,8 +431,9 @@
       return n ? `${n} ${label}${n > 1 ? "s" : ""}` : "";
     };
     const found = [count("mistake"), count("blunder")].filter(Boolean).join(" and ");
+    const whose = opts.cpu || opts.mine ? "You made" : "This game had";
     if (retry) { $("verdict").textContent = retry.note; $("showbest").disabled = true; return; }
-    $("verdict").innerHTML = !move ? (found ? `${opts.cpu ? "You made" : "This game had"} ${found}. Press ?? to jump to each.` : "No mistakes or blunders.") : explain(move);
+    $("verdict").innerHTML = !move ? (found ? `${whose} ${found}. Press ?? to jump to each.` : "No mistakes or blunders.") : explain(move);
     $("showbest").disabled = !move;
   }
 
@@ -442,9 +451,10 @@
     return lines.join("<br>");
   }
 
-  // Against the computer only your own mistakes are worth jumping to.
+  // When one side is yours, only its mistakes are worth jumping to.
+  const me = () => opts.cpu ? opts.human : opts.mine;
   const mistakes = () => report.moves.filter((m) =>
-    (m.label === "mistake" || m.label === "blunder") && (!opts.cpu || m.color === opts.human));
+    (m.label === "mistake" || m.label === "blunder") && (!me() || m.color === me()));
 
   // ---- Game flow ----
   function start(form) {
@@ -464,13 +474,20 @@
     startFen = fen;
     game = new chess.Game(fen);
     phase = "play";
-    result = report = selected = retry = null;
+    result = report = selected = retry = players = null;
     ply = 0;
     clock = opts.time && { w: opts.time[0] * 60000, b: opts.time[0] * 60000, since: performance.now() };
     flipped = opts.cpu && opts.human === "b";
     cursor = opts.human === "b" && opts.cpu ? "e7" : "e2";
     buildBoard();
     afterMove();
+    scrollTo(0, 0);
+  }
+
+  // Names from a PGN, without the characters that would break its tags.
+  function cleanPlayers(white, black, date) {
+    const tidy = (text, spare) => String(text ?? "").replace(/["\\\]\[\r\n]/g, "").trim().slice(0, 40) || spare;
+    return { white: tidy(white, "White"), black: tidy(black, "Black"), date: tidy(date, "????.??.??") };
   }
 
   // Open a pasted position (to play on) or a whole game (to review).
@@ -491,9 +508,11 @@
     startFen = parsed.fen;
     game = new chess.Game(startFen);
     for (const uci of parsed.moves) game.move(uci);
-    opts = { cpu: false, level: 3, human: "w", time: null };
+    const mine = new FormData($("setup")).get("mine") || undefined;
+    opts = { cpu: false, level: 3, human: "w", time: null, mine };
+    players = cleanPlayers(parsed.tags.White, parsed.tags.Black, parsed.tags.Date);
     clock = retry = report = selected = null;
-    flipped = false;
+    flipped = mine === "b";
     result = { over: true, result: parsed.result, reason: "imported" };
     phase = "over";
     ply = parsed.moves.length;
@@ -548,7 +567,8 @@
     const reply = !startFen && moves.length < BOOK_PLIES[opts.level - 1] && book.next(moves);
     if (reply) { stopEngine(); return respond(reply); }
     const budgetMs = clock ? Math.max(50, left(game.turn) / 30 + opts.time[1] * 800) : undefined;
-    ask({ type: "move", moves, level: opts.level, budgetMs }, (answer) => {
+    const level = opts.level === 6 && Math.random() >= MIX ? 2 : opts.level;
+    ask({ type: "move", moves, level, budgetMs }, (answer) => {
       if (answer.type === "error") { $("status").textContent = "Engine error: " + answer.message; return; }
       respond(answer.move);
     });
@@ -656,6 +676,7 @@
         $("showbest").checked = false;
         save();
         render();
+        scrollTo(0, 0);
       }
     });
   }
@@ -738,11 +759,25 @@
   });
 
   $("setup").addEventListener("submit", (e) => { e.preventDefault(); start(e.target); });
-  $("setup").addEventListener("change", () => {
+  const CHOICES = ["mode", "level", "color", "time"];
+  const showChoices = () => {
     const cpu = $("setup").elements.mode.value === "cpu";
     for (const el of document.querySelectorAll("[data-cpu]")) el.hidden = !cpu;
+  };
+  $("setup").addEventListener("change", () => {
+    const data = new FormData($("setup"));
+    store("chess.setup", Object.fromEntries(CHOICES.map((key) => [key, data.get(key)])));
+    showChoices();
     faceChosenColor();
   });
+  function recallChoices() {
+    const saved = load("chess.setup");
+    for (const key of CHOICES) {
+      const radio = [...$("setup").elements[key]].find((r) => r.value === saved?.[key]);
+      if (radio) radio.checked = true;
+    }
+    showChoices();
+  }
 
   $("undo").onclick = () => {
     stopEngine();
@@ -771,7 +806,7 @@
     stopEngine();
     game = new chess.Game();
     phase = "setup";
-    result = report = selected = retry = clock = null;
+    result = report = selected = retry = clock = players = null;
     startFen = undefined;
     ply = 0;
     $("pasteerror").textContent = "";
@@ -779,6 +814,7 @@
     faceChosenColor();
   };
   $("review").onclick = startReview;
+  $("rematch").onclick = () => { stopEngine(); begin(startFen); };
   $("open").onclick = () => openText($("paste").value);
   $("retry").onclick = () => { if (retry) { stopRetry(); render(); } else startRetry(); };
   addEventListener("pagehide", () => { if (phase === "play" || report) save(); });
@@ -801,9 +837,10 @@
     goTo((bad.find((m) => m.ply > ply) ?? bad[0]).ply);
   };
   $("pgn").onclick = async () => {
-    const computer = `Computer (${opts.level * 500})`;
+    const computer = `Computer (${ELO[opts.level]})`;
     const name = (color) => !opts.cpu ? COLORS[color] : color === opts.human ? "You" : computer;
-    const text = game.pgn({ white: name("w"), black: name("b"), fen: startFen, result: result.result, date: new Date().toISOString().slice(0, 10).replaceAll("-", ".") });
+    const who = players ?? { white: name("w"), black: name("b"), date: new Date().toISOString().slice(0, 10).replaceAll("-", ".") };
+    const text = game.pgn({ ...who, fen: startFen, result: result.result });
     try {
       await navigator.clipboard.writeText(text);
       $("pgn").textContent = "Copied";
@@ -835,7 +872,7 @@
     const next = new chess.Game(fen);
     const timed = o?.time && o.time.length === 2 && o.time.every((n) => Number.isFinite(n) && n >= 0) &&
       Number.isFinite(saved.clock?.w) && Number.isFinite(saved.clock?.b);
-    if (!Array.isArray(moves) || !o || ![1, 2, 3, 4, 5].includes(o.level) || !["w", "b"].includes(o.human) || !moves.every((m) => next.move(m))) {
+    if (!Array.isArray(moves) || !o || !Object.hasOwn(ELO, o.level) || !["w", "b"].includes(o.human) || !moves.every((m) => next.move(m))) {
       store("chess.game", null);
       return false;
     }
@@ -843,6 +880,7 @@
     startFen = fen;
     opts = { ...o, time: timed ? o.time : null };
     clock = timed ? { w: saved.clock.w, b: saved.clock.b, since: performance.now() } : null;
+    players = saved.players ? cleanPlayers(saved.players.white, saved.players.black, saved.players.date) : null;
     flipped = !!saved.flipped;
     phase = "play";
     ply = moves.length;
@@ -862,5 +900,6 @@
 
   showSound();
   warm();
-  if (!restore()) { buildBoard(); render(); }
+  recallChoices();
+  if (!restore()) faceChosenColor();
 })();
