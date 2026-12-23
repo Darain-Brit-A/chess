@@ -77,3 +77,16 @@ test("worker source is self-contained", () => {
   assert.equal(sent[0].type, "move", sent[0].message);
   assert.ok(sent[0].move);
 });
+
+test("delivering mate counts as best even if another mate was preferred", () => {
+  const r = review.buildReview([{ cp: 99999, mate: 1, best: "a1a8", bestSan: "Ra8#" }, { terminal: "checkmate" }],
+    [{ uci: "d1d8", san: "Qd8#", color: "w", forced: false }]);
+  assert.equal(r.moves[0].label, "best");
+  assert.equal(r.moves[0].best, "d1d8");
+});
+
+test("a single legal move is played at once", () => {
+  const start = Date.now();
+  assert.equal(engine.pickMove(new Game("k7/8/8/8/8/8/r7/K6q w - - 0 1"), 5), "a1a2");
+  assert.ok(Date.now() - start < 500);
+});

@@ -329,6 +329,12 @@ function createChess() {
 
     history() { return this.played.slice(); }
 
+    pgn({ white, black, result = "*", date }) {
+      const tags = { Event: "Casual game", Site: "?", Date: date, Round: "-", White: white, Black: black, Result: result };
+      const text = this.played.map((m, i) => (i % 2 ? "" : `${i / 2 + 1}. `) + m.san).join(" ");
+      return Object.entries(tags).map(([k, v]) => `[${k} "${v}"]`).join("\n") + `\n\n${text ? text + " " : ""}${result}\n`;
+    }
+
     fen() {
       const rows = [];
       for (let r = 7; r >= 0; r--) {

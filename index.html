@@ -50,8 +50,13 @@
       </form>
 
       <div id="panel" hidden>
-        <p id="status" aria-live="polite"></p>
-        <div id="captured"></div>
+        <p id="result" hidden></p>
+        <div class="head">
+          <p id="status" aria-live="polite"></p>
+          <button type="button" id="sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z"/><path class="waves" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.5 6.5 0 0 1 0 9"/></svg></button>
+        </div>
+        <p id="said" class="sr" aria-live="polite"></p>
+        <div id="captured" role="img"></div>
 
         <div id="summary" hidden>
           <p id="verdict" aria-live="polite"></p>
@@ -61,8 +66,9 @@
               <button type="button" data-step="prev" aria-label="Previous move"><svg viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg></button>
               <button type="button" data-step="next" aria-label="Next move"><svg viewBox="0 0 16 16"><path d="M6 3.5L10.5 8L6 12.5"/></svg></button>
               <button type="button" data-step="last" aria-label="Last move"><svg viewBox="0 0 16 16"><path d="M12 3.5v9M4 3.5L8.5 8L4 12.5"/></svg></button>
+              <button type="button" id="nextbad" aria-label="Next mistake" title="Next mistake">??</button>
             </div>
-            <label><input type="checkbox" id="showbest"> Show best move</label>
+            <label><input type="checkbox" id="showbest"> Best move</label>
           </div>
           <svg id="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="White's winning chances through the game"></svg>
         </div>
@@ -75,6 +81,7 @@
           <button type="button" id="undo">Undo</button>
           <button type="button" id="resign">Resign</button>
           <button type="button" id="flip">Flip board</button>
+          <button type="button" id="pgn" hidden>Copy PGN</button>
           <button type="button" id="new">New game</button>
         </div>
       </div>

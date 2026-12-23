@@ -8,7 +8,10 @@ A chess game that runs entirely in your browser. No install, no account, no depe
 
 - Full rules: check, checkmate, stalemate, castling, en passant, promotion, threefold repetition, fifty-move rule, insufficient material
 - Two players on one screen, or against the computer (500, 1000, 1500, 2000 or 2500 Elo)
-- Click or drag to move, undo, resign, flip board
+- Click, drag or use the keyboard (arrows and Enter) to move; undo, resign, flip board
+- Sounds with a mute button, and your game is kept if you refresh the page
+- Copy a finished game as PGN
+- In review, jump straight to each mistake
 - Free game review after every game: move labels (best to blunder), accuracy for each side, evaluation graph, the best move with an arrow
 
 ## Notes

@@ -198,6 +198,7 @@ function createEngine(chess) {
   function pickMove(game, level = 3) {
     const moves = game.legalMoves();
     if (!moves.length) return null;
+    if (moves.length === 1) return chess.uciOf(moves[0]);
     const { depth, slack, timeMs } = LEVELS[level - 1];
     if (timeMs) return search(game, { timeMs }).best;
     deadline = Infinity;

@@ -39,7 +39,8 @@ function createReview() {
     };
     const out = moves.map((m, i) => {
       const before = positions[i];
-      const isBest = m.uci === before.best;
+      // Delivering mate is always a best move, whichever mate the engine preferred.
+      const isBest = m.uci === before.best || positions[i + 1].terminal === "checkmate";
       const loss = isBest ? 0 : Math.max(0, winOf(before) - (100 - winOf(positions[i + 1])));
       const label = classify({ loss, isBest, forced: m.forced });
       const accuracy = moveAccuracy(loss);
@@ -47,7 +48,7 @@ function createReview() {
       counts[m.color][label] = (counts[m.color][label] || 0) + 1;
       return {
         ply: i + 1, san: m.san, uci: m.uci, color: m.color, label, loss, accuracy,
-        best: before.best, bestSan: before.bestSan, evalWhite: white(i + 1),
+        best: isBest ? m.uci : before.best, bestSan: isBest ? m.san : before.bestSan, evalWhite: white(i + 1),
       };
     });
     return {

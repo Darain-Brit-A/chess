@@ -76,3 +76,11 @@ test("SAN, FEN and undo", () => {
   assert.equal(g.fen(), new Game().fen());
   assert.equal(g.hash, new Game().hash);
 });
+
+test("PGN export", () => {
+  const tags = { white: "You", black: "Computer", date: "2026.12.23" };
+  const pgn = play("f2f3 e7e5 g2g4 d8h4").pgn({ ...tags, result: "0-1" });
+  assert.ok(pgn.includes("1. f3 e5 2. g4 Qh4# 0-1"));
+  assert.equal(pgn.match(/^\[/gm).length, 7);
+  assert.ok(new Game().pgn(tags).endsWith("\n\n*\n"));
+});
