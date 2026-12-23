@@ -40,8 +40,8 @@
   const book = createOpenings();
   const BOOK_PLIES = [2, 4, 8, 12, 12, 6]; // how long each level follows the book
   const ELO = { 1: 500, 2: 1000, 6: 1250, 3: 1500, 4: 2000, 5: 2500 };
-  // 1250 takes about half its moves from Stockfish at its weakest and half from the 1000 engine.
-  const MIX = .5;
+  // 1250 takes about three moves in four from Stockfish at its weakest, the rest from the 1000 engine.
+  const MIX = .75;
   let players = null; // { white, black, date } of an imported game
   let startFen; // undefined for a normal game
   let busy = false; // is the built-in engine searching?
