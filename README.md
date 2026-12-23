@@ -10,7 +10,10 @@ A chess game that runs entirely in your browser. No install, no account, no depe
 - Two players on one screen, or against the computer (500, 1000, 1500, 2000 or 2500 Elo)
 - Click, drag or use the keyboard (arrows and Enter) to move; undo, resign, flip board
 - Sounds with a mute button, and your game is kept if you refresh the page
-- Copy a finished game as PGN
+- Copy a finished game as PGN, or paste any PGN to review it and any FEN to play from it
+- Chess clocks: 3+2, 10+0 or 15+10
+- An opening book, with opening names shown
+- In review, see the engine's expected line and retry your mistakes
 - In review, jump straight to each mistake
 - Free game review after every game: move labels (best to blunder), accuracy for each side, evaluation graph, the best move with an arrow
 
@@ -32,6 +35,8 @@ node --test
 |---|---|
 | `chess.js` | Rules and move generation |
 | `engine.js` | Computer opponent |
+| `openings.js` | Opening book and names |
+| `bench.js` | Measures engine strength: `node bench.js <git ref>` |
 | `review.js` | Review scoring |
 | `worker.js` | Runs the engine off the main thread |
 | `app.js` | Board and screens |

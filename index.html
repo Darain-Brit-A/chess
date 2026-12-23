@@ -45,7 +45,22 @@
             <label><input type="radio" name="color" value="r">Random</label>
           </div>
         </fieldset>
+        <fieldset class="seg">
+          <legend>Time</legend>
+          <div>
+            <label><input type="radio" name="time" value="" checked>None</label>
+            <label><input type="radio" name="time" value="3+2">3+2</label>
+            <label><input type="radio" name="time" value="10+0">10+0</label>
+            <label><input type="radio" name="time" value="15+10">15+10</label>
+          </div>
+        </fieldset>
         <button class="primary">Start game</button>
+        <details id="import">
+          <summary>Open a game or position</summary>
+          <textarea id="paste" rows="4" aria-label="PGN or FEN text" placeholder="Paste PGN or FEN here"></textarea>
+          <button type="button" id="open">Open</button>
+          <p id="pasteerror" role="alert"></p>
+        </details>
         <div class="ruled" aria-hidden="true"></div>
       </form>
 
@@ -56,6 +71,8 @@
           <button type="button" id="sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z"/><path class="waves" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.5 6.5 0 0 1 0 9"/></svg></button>
         </div>
         <p id="said" class="sr" aria-live="polite"></p>
+        <p id="opening"></p>
+        <div id="clocks" hidden><div id="clockw"></div><div id="clockb"></div></div>
         <div id="captured" role="img"></div>
 
         <div id="summary" hidden>
@@ -78,6 +95,7 @@
 
         <div class="actions">
           <button type="button" id="review" class="primary" hidden>Review game</button>
+          <button type="button" id="retry" hidden>Retry this move</button>
           <button type="button" id="undo">Undo</button>
           <button type="button" id="resign">Resign</button>
           <button type="button" id="flip">Flip board</button>
@@ -102,6 +120,7 @@
   <script src="engine.js"></script>
   <script src="review.js"></script>
   <script src="worker.js"></script>
+  <script src="openings.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { Game, perft } = require("../chess.js")();
+const { Game, perft, validFen, parsePgn } = require("../chess.js")();
 
 const play = (moves, fen) => {
   const g = new Game(fen);
@@ -83,4 +83,29 @@ test("PGN export", () => {
   assert.ok(pgn.includes("1. f3 e5 2. g4 Qh4# 0-1"));
   assert.equal(pgn.match(/^\[/gm).length, 7);
   assert.ok(new Game().pgn(tags).endsWith("\n\n*\n"));
+});
+
+test("reads PGN with comments, variations and annotations", () => {
+  const g = parsePgn(`[Event "x"]\n[Result "1-0"]\n\n1. e4 {best} e5 2. Bc4 $1 (2. Nf3 (2. d4) Nc6) Nc6 ; note\n3. Qh5!? Nf6?? 4. Qxf7# 1-0`);
+  assert.equal(g.moves.length, 7);
+  assert.equal(g.moves.at(-1), "h5f7");
+  assert.equal(g.result, "1-0");
+});
+
+test("PGN round trip from a Black-to-move position", () => {
+  const fen = "4k3/8/8/8/8/8/4P3/4K2R b K - 0 7";
+  const g = play("e8d7 e1g1 d7d6 e2e4", fen);
+  const pgn = g.pgn({ white: "a", black: "b", date: "?", fen });
+  assert.ok(pgn.includes("7... Kd7 8. O-O Kd6 9. e4"));
+  assert.deepEqual(parsePgn(pgn).moves, g.history().map((m) => m.uci));
+  assert.deepEqual(parsePgn('[FEN "8/k3P3/8/8/8/8/8/4K2R w K - 0 1"] 1. e8Q Ka6 2. 0-0').moves, ["e7e8q", "a7a6", "e1g1"]);
+});
+
+test("rejects bad input", () => {
+  assert.throws(() => parsePgn("1. e4 e5 2. Nf9"), /Move 2 \(Nf9\) is not legal/);
+  assert.throws(() => parsePgn("hello"), /not legal/);
+  for (const bad of ["", "8/8/8/8/8/8/8/8 w - - 0 1", "4k3/8/8/8/8/8/8/4K2P w - - 0 1", "4k3/4R3/8/8/8/8/8/4K3 w - - 0 1", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP w KQkq - 0 1"]) {
+    assert.equal(validFen(bad), false, bad);
+  }
+  assert.ok(validFen(new Game().fen()));
 });

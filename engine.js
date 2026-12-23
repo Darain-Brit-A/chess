@@ -349,20 +349,21 @@ function createEngine(chess) {
   }
 
   // Levels 1-5 are shown as 500-2500 Elo. The ratings are estimates, not measured.
+  // Levels 1-3 pick at random among moves within `slack` of the best at a fixed depth.
   const LEVELS = [
     { depth: 1, slack: 350 },
     { depth: 2, slack: 80 },
     { depth: 3, slack: 25 },
-    { timeMs: 500 },
+    { depth: 6, timeMs: 2000 },
     { timeMs: 5000 },
   ];
 
-  function pickMove(game, level = 3) {
+  function pickMove(game, level = 3, budgetMs = Infinity) {
     const moves = game.legalMoves();
     if (!moves.length) return null;
     if (moves.length === 1) return chess.uciOf(moves[0]);
     const { depth, slack, timeMs } = LEVELS[level - 1];
-    if (timeMs) return search(game, { timeMs }).best;
+    if (!slack) return search(game, { maxDepth: depth, timeMs: Math.min(timeMs, budgetMs) }).best;
     deadline = Infinity;
     const scored = moves.map((m) => {
       game.make(m);

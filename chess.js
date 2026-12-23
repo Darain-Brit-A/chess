@@ -329,9 +329,16 @@ function createChess() {
 
     history() { return this.played.slice(); }
 
-    pgn({ white, black, result = "*", date }) {
+    // fen: the starting position, when it is not the usual one.
+    pgn({ white, black, result = "*", date, fen }) {
       const tags = { Event: "Casual game", Site: "?", Date: date, Round: "-", White: white, Black: black, Result: result };
-      const text = this.played.map((m, i) => (i % 2 ? "" : `${i / 2 + 1}. `) + m.san).join(" ");
+      if (fen) Object.assign(tags, { SetUp: "1", FEN: fen });
+      const [, side = "w", , , , full = "1"] = fen ? fen.split(" ") : [];
+      const offset = side === "b" ? 1 : 0;
+      const text = this.played.map((m, i) => {
+        const half = i + offset, number = Number(full) + Math.floor(half / 2);
+        return (half % 2 === 0 ? `${number}. ` : i === 0 ? `${number}... ` : "") + m.san;
+      }).join(" ");
       return Object.entries(tags).map(([k, v]) => `[${k} "${v}"]`).join("\n") + `\n\n${text ? text + " " : ""}${result}\n`;
     }
 
@@ -353,6 +360,56 @@ function createChess() {
     }
   }
 
+  // Is this a position the engine can safely play from?
+  function validFen(fen) {
+    if (typeof fen !== "string") return false;
+    const [placement = "", side, castling = "", ep = "", half = "0", full = "1", ...rest] = fen.trim().split(/\s+/);
+    const ranks = placement.split("/");
+    if (rest.length || ranks.length !== 8 || !["w", "b"].includes(side) || !/^(-|K?Q?k?q?)$/.test(castling) || !castling) return false;
+    if (!/^(-|[a-h][36])$/.test(ep) || !/^\d+$/.test(half) || !/^\d+$/.test(full)) return false;
+    const width = (rank) => [...rank].reduce((n, c) => n + (/[1-8]/.test(c) ? Number(c) : /[pnbrqk]/i.test(c) ? 1 : 9), 0);
+    if (ranks.some((r) => width(r) !== 8) || /p/i.test(ranks[0] + ranks[7])) return false;
+    for (const [king, army] of [["K", /[A-Z]/g], ["k", /[a-z]/g]]) {
+      if (placement.split(king).length !== 2 || (placement.match(army) || []).length > 16) return false;
+    }
+    const game = new Game(fen), waiting = game.side ^ 1;
+    return !game.attacked(game.kings[waiting], game.side);
+  }
+
+  // Reads the first game of a PGN. Throws an Error with a readable message.
+  function parsePgn(text) {
+    if (text.length > 200000) throw new Error("That text is too long");
+    const tags = {};
+    let body = text.replace(/\[(\w+)\s+"((?:\\.|[^"\\])*)"\]/g, (_, key, value) => { tags[key] ??= value; return ""; });
+    body = body.replace(/\{[^}]*\}/g, " ").replace(/;[^\n]*/g, " ");
+    for (let previous; previous !== body;) { previous = body; body = body.replace(/\([^()]*\)/g, " "); }
+    const fen = tags.FEN;
+    if (fen && !validFen(fen)) throw new Error("The starting position is not valid");
+    const game = new Game(fen), moves = [];
+    let result = tags.Result || "*";
+    for (const token of body.replace(/\$\d+/g, " ").replace(/\d+\s*\.+/g, " ").split(/\s+/)) {
+      if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(token)) { result = token; break; }
+      const word = token.replace(/[!?+#]+$/g, "");
+      if (!word) continue;
+      const legal = game.legalMoves();
+      let found = [];
+      const castle = /^[O0]-[O0](-[O0])?$/.exec(word);
+      const parts = /^([NBRQK])?([a-h])?([1-8])?x?([a-h][1-8])(?:=?([NBRQ]))?$/.exec(word);
+      if (castle) found = legal.filter((m) => m.flags & (castle[1] ? CASTLE_Q : CASTLE_K));
+      else if (parts) {
+        const [, piece = "P", file, rank, to, promotion = ""] = parts;
+        found = legal.filter((m) => LETTERS[m.piece & 7].toUpperCase() === piece && name(m.to) === to &&
+          (!file || name(m.from)[0] === file) && (!rank || name(m.from)[1] === rank) &&
+          (m.promotion ? LETTERS[m.promotion].toUpperCase() : "") === promotion);
+      }
+      if (found.length !== 1) throw new Error(`Move ${game.full} (${token.slice(0, 12)}) is not legal`);
+      moves.push(uciOf(found[0]));
+      game.make(found[0]);
+    }
+    if (!moves.length) throw new Error("No moves found");
+    return { tags, fen, moves, result: /^(1-0|0-1|1\/2-1\/2)$/.test(result) ? result : "*" };
+  }
+
   function perft(game, depth) {
     if (!depth) return 1;
     let nodes = 0;
@@ -364,7 +421,7 @@ function createChess() {
     return nodes;
   }
 
-  return { Game, perft, uciOf, name, START };
+  return { Game, perft, uciOf, name, START, validFen, parsePgn };
 }
 
 if (typeof module !== "undefined") module.exports = createChess;

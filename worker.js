@@ -6,22 +6,25 @@ function createHandler(chess, engine, review, post, schedule) {
     try {
       const game = new chess.Game(msg.fen);
       for (const uci of msg.moves) if (!game.move(uci)) throw new Error("illegal move " + uci);
-      if (type === "move") return post({ id, type, move: engine.pickMove(game, msg.level) });
+      if (type === "move") return post({ id, type, move: engine.pickMove(game, msg.level, msg.budgetMs) });
+
+      // Score the position on the board. A finished game needs no search; a drawn one that
+      // was played on (an imported game) still gets a best move.
+      const analyse = (timeMs, last) => {
+        const legal = game.legalMoves();
+        if (!legal.length) return { terminal: game.inCheck() ? "checkmate" : "draw" };
+        if (game.insufficient() || (last && game.status().over)) return { terminal: "draw" };
+        const found = engine.search(game, { timeMs });
+        return { cp: found.cp, mate: found.mate, best: found.best, bestSan: found.line[0], line: found.line };
+      };
+      if (type === "judge") return post({ id, type, position: analyse(msg.timeMs, true) });
 
       // Analyse last to first so what is learned late in the game helps earlier positions.
       const history = game.history(), positions = [], moves = [];
       engine.clear();
       let i = history.length;
       const step = () => {
-        const status = game.status();
-        if (status.over) {
-          positions[i] = { terminal: status.reason === "checkmate" ? "checkmate" : "draw" };
-        } else {
-          const found = engine.search(game, { timeMs: msg.timeMs });
-          const legal = game.legalMoves();
-          const best = legal.find((m) => chess.uciOf(m) === found.best);
-          positions[i] = { cp: found.cp, mate: found.mate, best: found.best, bestSan: game.san(best, legal) };
-        }
+        positions[i] = analyse(msg.timeMs, i === history.length);
         if (i < history.length) {
           moves[i] = { ...history[i], color: game.turn, forced: game.legalMoves().length === 1 };
         }

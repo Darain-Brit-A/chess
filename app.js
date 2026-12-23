@@ -29,7 +29,7 @@
   const COLORS = { w: "White", b: "Black" };
   const SYMBOL = { forced: "□\uFE0E", best: "★\uFE0E", excellent: "✓\uFE0E", good: "", inaccuracy: "?!", mistake: "?", blunder: "??" };
   const LABEL = { forced: "Forced", best: "Best", excellent: "Excellent", good: "Good", inaccuracy: "Inaccuracy", mistake: "Mistake", blunder: "Blunder" };
-  const REASON = { checkmate: "checkmate", stalemate: "stalemate", threefold: "threefold repetition", "fifty-move": "the fifty-move rule", insufficient: "insufficient material", resign: "resignation" };
+  const REASON = { timeout: "timeout", imported: "the recorded result", checkmate: "checkmate", stalemate: "stalemate", threefold: "threefold repetition", "fifty-move": "the fifty-move rule", insufficient: "insufficient material", resign: "resignation" };
 
   let game = new chess.Game();
   let opts = { cpu: true, level: 3, human: "w" };
@@ -37,13 +37,20 @@
   let result = null, selected = null, flipped = false;
   let report = null, ply = 0, job = 0, worker = null;
   let cursor = "e2", drag = null;
+  const book = createOpenings();
+  const BOOK_PLIES = [2, 4, 8, 12, 12]; // how long each level follows the book
+  let startFen; // undefined for a normal game
+  let busy = false; // is the worker searching?
+  let retry = null; // { game, move, note, done } while practising a mistake
+  let clock = null; // { w, b, since } in milliseconds
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const EASE = "cubic-bezier(.23,1,.32,1)";
 
   // ---- Saved game and sound ----
   const store = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(value)); } catch {} };
   const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
-  const save = () => store("chess.game", { moves: game.history().map((m) => m.uci), opts, flipped, result });
+  const uciList = () => game.history().map((m) => m.uci);
+  const save = () => store("chess.game", { moves: uciList(), fen: startFen, opts, flipped, result, clock: clock && { w: left("w"), b: left("b") } });
   let audible = load("chess.sound") !== false, audio = null;
 
   function knock(freq, at) {
@@ -73,30 +80,75 @@
   }
 
   // ---- Engine: a Blob worker, or the main thread if workers are unavailable ----
+  // The worker is kept between moves so it stays warm and remembers what it has searched.
   function ask(message, onReply) {
     stopEngine();
     const id = ++job;
-    const receive = (m) => { if (m.id === job) onReply(m); };
+    const receive = (m) => {
+      if (m.id !== job) return;
+      if (m.type !== "progress") busy = false;
+      onReply(m);
+    };
+    const request = { ...message, fen: startFen, id };
     try {
-      const url = URL.createObjectURL(new Blob([workerSource([createChess, createEngine, createReview])], { type: "text/javascript" }));
-      worker = new Worker(url);
-      URL.revokeObjectURL(url);
+      if (!worker) {
+        const url = URL.createObjectURL(new Blob([workerSource([createChess, createEngine, createReview])], { type: "text/javascript" }));
+        worker = new Worker(url);
+        URL.revokeObjectURL(url);
+      }
       worker.onmessage = (e) => receive(e.data);
-      worker.onerror = (e) => receive({ id, type: "error", message: e.message });
-      worker.postMessage({ ...message, id });
+      worker.onerror = (e) => { worker.terminate(); worker = null; receive({ id, type: "error", message: e.message }); };
+      busy = true;
+      worker.postMessage(request);
     } catch {
       // shortcut: the main thread stutters while searching; only used if the browser refuses workers.
       const handle = createHandler(chess, createEngine(chess), createReview(), receive,
         (step) => setTimeout(() => { if (id === job) step(); }, 30));
-      setTimeout(() => { if (id === job) handle({ ...message, id }); }, 30);
+      setTimeout(() => { if (id === job) handle(request); }, 30);
     }
   }
 
   function stopEngine() {
     job++;
-    worker?.terminate();
-    worker = null;
+    if (busy) {
+      worker?.terminate();
+      worker = null;
+      busy = false;
+    }
   }
+
+  // ---- Clocks ----
+  const running = () => phase === "play" && clock && game.history().length ? game.turn : null;
+  const left = (color) => clock[color] - (running() === color ? performance.now() - clock.since : 0);
+
+  function drawClocks() {
+    $("clocks").hidden = !clock || !!report || phase === "setup" || phase === "reviewing";
+    if (!clock) return;
+    for (const color of ["w", "b"]) {
+      const ms = Math.max(0, left(color)), seconds = Math.ceil(ms / 1000), el = $("clock" + color);
+      el.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+      el.setAttribute("aria-label", `${COLORS[color]}: ${el.textContent}`);
+      el.classList.toggle("running", running() === color);
+      el.classList.toggle("low", ms < 20000);
+    }
+  }
+
+  // Flag fall. No win for a side that could not possibly mate.
+  function checkFlag() {
+    const color = running();
+    if (!color || left(color) > 0) return false;
+    const rival = color === "w" ? "b" : "w";
+    const army = [...squares.keys()].map((n) => game.pieceAt(n)).filter((p) => p?.color === rival && p.type !== "k").map((p) => p.type);
+    const bare = !army.length || (army.length === 1 && "nb".includes(army[0]));
+    clock[color] = 0;
+    finish({ over: true, result: bare ? "1/2-1/2" : rival === "w" ? "1-0" : "0-1", reason: "timeout" });
+    save();
+    render();
+    sound("end");
+    tip();
+    return true;
+  }
+  setInterval(() => { if (running() && !checkFlag()) drawClocks(); }, 200);
 
   // ---- Board ----
   const squares = new Map();
@@ -142,7 +194,7 @@
 
   // The losing king tips over, as at a real board.
   function loser() {
-    if (phase !== "over" || report || result.result === "1/2-1/2") return null;
+    if (phase !== "over" || report || !["1-0", "0-1"].includes(result.result)) return null;
     const color = result.result === "1-0" ? "b" : "w";
     return [...squares.keys()].find((n) => { const p = game.pieceAt(n); return p?.type === "k" && p.color === color; });
   }
@@ -153,13 +205,20 @@
   }
 
   // The position on screen: the live game, or a rebuilt one while reviewing.
+  const replay = (count) => {
+    const position = new chess.Game(startFen);
+    for (const m of game.history().slice(0, count)) position.move(m.uci);
+    return position;
+  };
+  const live = () => retry?.game ?? game; // the game that input moves
+
   function shown() {
     if (!report) return { position: game, last: ply ? game.history()[ply - 1] : null };
+    if (retry) return { position: retry.game, last: retry.game.history().at(-1) };
     const showBest = $("showbest").checked && ply > 0;
     const count = showBest ? ply - 1 : ply;
-    const position = new chess.Game();
     const history = game.history();
-    for (let i = 0; i < count; i++) position.move(history[i].uci);
+    const position = replay(count);
     return { position, last: count ? history[count - 1] : null, arrows: showBest ? report.moves[ply - 1] : null };
   }
 
@@ -218,6 +277,8 @@
     $("result").hidden = phase !== "over" || !!report;
     if (phase === "setup") return;
     $("result").textContent = result?.result === "1/2-1/2" ? "\u00bd-\u00bd" : result?.result ?? "";
+    $("opening").textContent = startFen ? "" : book.name(uciList().slice(0, report ? ply : undefined));
+    drawClocks();
     // Progress updates would flood a screen reader.
     $("status").setAttribute("aria-live", phase === "reviewing" ? "off" : "polite");
 
@@ -225,12 +286,14 @@
     const thinking = phase === "play" && opts.cpu && game.turn !== opts.human;
     if (phase === "play") {
       $("status").textContent = `${thinking ? "Computer is thinking…" : COLORS[game.turn] + " to move"}${game.inCheck() ? " (check)" : ""}`;
+    } else if (result?.result === "*" && !report && phase !== "reviewing") {
+      $("status").textContent = "Unfinished game";
     } else if (result && !report && phase !== "reviewing") {
       $("status").textContent = result.result === "1/2-1/2"
         ? `Draw by ${REASON[result.reason]}`
         : `${result.result === "1-0" ? "White" : "Black"} wins by ${REASON[result.reason]}`;
     } else if (report) {
-      const outcome = { "1-0": "White won 1-0", "0-1": "Black won 0-1", "1/2-1/2": "draw" }[result.result];
+      const outcome = { "1-0": "White won 1-0", "0-1": "Black won 0-1", "1/2-1/2": "draw", "*": "unfinished game" }[result.result];
       $("status").textContent = `Review, ${outcome}`;
     }
 
@@ -245,7 +308,9 @@
       `Captured: ${taken.b.length} black and ${taken.w.length} white pieces`);
 
     const hadFocus = $("moves").contains(document.activeElement);
-    $("moves").replaceChildren(...history.map((move, i) => {
+    // Keep White in the left column when a position started with Black to move.
+    const blackFirst = startFen?.split(" ")[1] === "b";
+    $("moves").replaceChildren(...(blackFirst ? [document.createElement("li")] : []), ...history.map((move, i) => {
       const item = document.createElement("li"), button = document.createElement("button");
       const label = report?.moves[i].label;
       button.type = "button";
@@ -270,7 +335,12 @@
     $("review").hidden = phase === "play" || !!report || !history.length;
     $("review").textContent = phase === "reviewing" ? "Stop review" : "Review game";
     $("pgn").hidden = phase !== "over" || !history.length;
-    $("undo").hidden = $("resign").hidden = phase !== "play";
+    const move = report?.moves[ply - 1];
+    $("retry").hidden = !report;
+    $("retry").textContent = retry ? "Back to review" : "Retry this move";
+    $("retry").disabled = !retry && !["inaccuracy", "mistake", "blunder"].includes(move?.label);
+    $("resign").hidden = phase !== "play";
+    $("undo").hidden = phase !== "play" || !!clock; // no take-backs against the clock
     $("undo").disabled = !history.length || (opts.cpu && opts.human === "b" && history.length < 2);
   }
 
@@ -305,9 +375,11 @@
       return n ? `${n} ${label}${n > 1 ? "s" : ""}` : "";
     };
     const found = [count("mistake"), count("blunder")].filter(Boolean).join(" and ");
+    if (retry) { $("verdict").textContent = retry.note; $("showbest").disabled = true; return; }
+    const follow = move?.line?.slice(1, 6).join(" ");
     $("verdict").innerHTML = !move ? (found ? `${opts.cpu ? "You made" : "This game had"} ${found}. Press ?? to jump to each.` : "No mistakes or blunders.") :
       `<span class="${move.label}">${SYMBOL[move.label]} <b>${move.san}</b>: ${LABEL[move.label]}</span>` +
-      (move.uci === move.best ? "" : `<br>Best was <b>${move.bestSan}</b>.`);
+      (move.uci === move.best ? "" : `<br>Best was <b>${move.bestSan}</b>${follow ? `, then ${follow}` : ""}.`);
     $("showbest").disabled = !move;
   }
 
@@ -325,20 +397,64 @@
       level: Number(data.get("level")),
       human: color === "r" ? (Math.random() < .5 ? "w" : "b") : color,
     };
-    game = new chess.Game();
+    opts.time = data.get("time") ? data.get("time").split("+").map(Number) : null;
+    begin(undefined);
+  }
+
+  function begin(fen) {
+    startFen = fen;
+    game = new chess.Game(fen);
     phase = "play";
-    result = report = selected = null;
+    result = report = selected = retry = null;
     ply = 0;
+    clock = opts.time && { w: opts.time[0] * 60000, b: opts.time[0] * 60000, since: performance.now() };
     flipped = opts.cpu && opts.human === "b";
     cursor = opts.human === "b" && opts.cpu ? "e7" : "e2";
     buildBoard();
     afterMove();
   }
 
+  // Open a pasted position (to play on) or a whole game (to review).
+  function openText(text) {
+    const fail = (message) => { $("pasteerror").textContent = message; };
+    fail("");
+    if (chess.validFen(text)) {
+      stopEngine();
+      const data = new FormData($("setup"));
+      const color = data.get("color");
+      opts = { cpu: data.get("mode") === "cpu", level: Number(data.get("level")), human: color === "r" ? "w" : color, time: null };
+      $("paste").value = "";
+      return begin(text.trim());
+    }
+    let parsed;
+    try { parsed = chess.parsePgn(text); } catch (e) { return fail(e.message); }
+    stopEngine();
+    startFen = parsed.fen;
+    game = new chess.Game(startFen);
+    for (const uci of parsed.moves) game.move(uci);
+    opts = { cpu: false, level: 3, human: "w", time: null };
+    clock = retry = report = selected = null;
+    flipped = false;
+    result = { over: true, result: parsed.result, reason: "imported" };
+    phase = "over";
+    ply = parsed.moves.length;
+    $("paste").value = "";
+    $("import").open = false;
+    buildBoard();
+    save();
+    startReview();
+  }
+
   function play(uci, animate = true) {
+    if (checkFlag()) return;
     const mover = game.turn, before = game.stack.length;
+    const remaining = clock && left(mover);
     const record = game.move(uci);
     if (!record) return;
+    if (clock) {
+      clock[mover] = remaining + (game.history().length > 1 ? opts.time[1] * 1000 : 0);
+      clock.since = performance.now();
+    }
     selected = null;
     const captured = game.stack[before].m.captured;
     afterMove();
@@ -362,17 +478,25 @@
   }
 
   function think() {
-    const moves = game.history().map((m) => m.uci);
+    const moves = uciList();
     const since = Date.now();
-    ask({ type: "move", moves, level: opts.level }, (reply) => {
-      if (reply.type === "error") { $("status").textContent = "Engine error: " + reply.message; return; }
+    const respond = (move) => {
       const id = job;
+      const hurried = clock && left(game.turn) < 10000;
       // A short pause so instant replies can be followed.
-      setTimeout(() => { if (id === job && phase === "play") play(reply.move, true); }, Math.max(0, 350 - (Date.now() - since)));
+      setTimeout(() => { if (id === job && phase === "play") play(move); }, hurried ? 0 : Math.max(0, 350 - (Date.now() - since)));
+    };
+    const reply = !startFen && moves.length < BOOK_PLIES[opts.level - 1] && book.next(moves);
+    if (reply) { stopEngine(); return respond(reply); }
+    const budgetMs = clock ? Math.max(50, left(game.turn) / 30 + opts.time[1] * 800) : undefined;
+    ask({ type: "move", moves, level: opts.level, budgetMs }, (answer) => {
+      if (answer.type === "error") { $("status").textContent = "Engine error: " + answer.message; return; }
+      respond(answer.move);
     });
   }
 
   function finish(outcome) {
+    if (clock) { const color = running(); if (color) clock[color] = Math.max(0, left(color)); }
     stopEngine();
     result = outcome;
     phase = "over";
@@ -380,35 +504,77 @@
   }
 
   async function tryMove(from, to, animate = true) {
-    const options = game.legalMoves(from).filter((m) => chess.name(m.to) === to);
+    const target = live();
+    const options = target.legalMoves(from).filter((m) => chess.name(m.to) === to);
     if (!options.length) return false;
     let suffix = "";
     if (options[0].promotion) {
       const dialog = $("promotion");
       dialog.returnValue = "";
-      for (const button of dialog.querySelectorAll("button")) button.innerHTML = pieceSvg(button.value, game.turn);
-      const before = game, turns = game.history().length;
+      for (const button of dialog.querySelectorAll("button")) button.innerHTML = pieceSvg(button.value, target.turn);
+      const turns = target.history().length;
       dialog.showModal();
       await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
       suffix = dialog.returnValue;
-      if (!suffix || game !== before || game.history().length !== turns || phase !== "play") {
+      if (!suffix || live() !== target || target.history().length !== turns || (!retry && phase !== "play")) {
         selected = null;
         render();
         return true;
       }
     }
-    play(from + to + suffix, animate);
+    if (retry) attempt(from + to + suffix);
+    else play(from + to + suffix, animate);
     return true;
   }
 
-  const myTurn = () => phase === "play" && !$("promotion").open && (!opts.cpu || game.turn === opts.human);
+  const myTurn = () => !$("promotion").open &&
+    (retry ? !retry.done : phase === "play" && (!opts.cpu || game.turn === opts.human));
 
   async function press(name, animate = true) {
     if (!myTurn()) return;
     if (selected && selected !== name && await tryMove(selected, name, animate)) return;
-    const piece = game.pieceAt(name);
-    selected = piece && piece.color === game.turn && selected !== name ? name : null;
+    const piece = live().pieceAt(name);
+    selected = piece && piece.color === live().turn && selected !== name ? name : null;
     render();
+  }
+
+  // ---- Retry a mistake ----
+  function startRetry() {
+    const move = report.moves[ply - 1];
+    retry = { game: replay(ply - 1), move, done: false, note: `${COLORS[move.color]} to move. Find something better than ${move.san}.` };
+    selected = null;
+    render();
+  }
+
+  function stopRetry() {
+    if (!retry) return;
+    stopEngine();
+    retry = selected = null;
+  }
+
+  function attempt(uci) {
+    const { move } = retry, record = retry.game.move(uci);
+    if (!record) return;
+    selected = null;
+    retry.done = true;
+    const solve = (note, solved) => {
+      retry.note = note;
+      retry.done = solved;
+      if (!solved) retry.game.undo();
+      render();
+    };
+    sound(retry.game.inCheck() ? "check" : "move");
+    if (uci === move.best) return solve(`${record.san} is the best move.`, true);
+    retry.note = `Checking ${record.san}…`;
+    render();
+    const current = retry;
+    ask({ type: "judge", moves: [...uciList().slice(0, move.ply - 1), uci], timeMs: 500 }, (answer) => {
+      if (retry !== current) return;
+      if (answer.type === "error") return solve("Could not check that move. Try again.", false);
+      const loss = createReview().lossAfter(move.winBefore, answer.position);
+      if (loss <= 5) solve(`${record.san} is good too. The engine liked ${move.bestSan}.`, true);
+      else solve(`${record.san} still loses ground. Try again.`, false);
+    });
   }
 
   // ---- Review ----
@@ -417,7 +583,9 @@
     phase = "reviewing";
     render();
     $("status").textContent = "Analysing…";
-    ask({ type: "review", moves: game.history().map((m) => m.uci), timeMs: 300 }, (reply) => {
+    // Long games get less time per position, so a review never takes much over 45 seconds.
+    const timeMs = Math.min(300, Math.round(45000 / (game.history().length + 1)));
+    ask({ type: "review", moves: uciList(), timeMs }, (reply) => {
       if (reply.type === "progress") $("status").textContent = `Analysing position ${reply.done} of ${reply.total}…`;
       else if (reply.type === "error") { phase = "over"; render(); $("status").textContent = "Review failed: " + reply.message; }
       else {
@@ -432,6 +600,7 @@
 
   function goTo(target) {
     if (!report) return;
+    stopRetry();
     ply = Math.max(0, Math.min(report.moves.length, target));
     render();
   }
@@ -495,7 +664,7 @@
     e.target.tabIndex = 0;
   });
   $("board").addEventListener("keydown", (e) => {
-    if (report || e.altKey || e.ctrlKey || e.metaKey) return;
+    if ((report && !retry) || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Escape" && selected) { selected = null; render(); squares.get(cursor).focus(); return; }
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (!delta) return;
@@ -539,12 +708,17 @@
     stopEngine();
     game = new chess.Game();
     phase = "setup";
-    result = report = selected = null;
+    result = report = selected = retry = clock = null;
+    startFen = undefined;
     ply = 0;
+    $("pasteerror").textContent = "";
     store("chess.game", null);
     faceChosenColor();
   };
   $("review").onclick = startReview;
+  $("open").onclick = () => openText($("paste").value);
+  $("retry").onclick = () => { if (retry) { stopRetry(); render(); } else startRetry(); };
+  addEventListener("pagehide", () => { if (phase === "play") save(); });
   $("showbest").onchange = render;
 
   const step = { first: () => 0, prev: () => ply - 1, next: () => ply + 1, last: () => Infinity };
@@ -566,7 +740,7 @@
   $("pgn").onclick = async () => {
     const computer = `Computer (${opts.level * 500})`;
     const name = (color) => !opts.cpu ? COLORS[color] : color === opts.human ? "You" : computer;
-    const text = game.pgn({ white: name("w"), black: name("b"), result: result.result, date: new Date().toISOString().slice(0, 10).replaceAll("-", ".") });
+    const text = game.pgn({ white: name("w"), black: name("b"), fen: startFen, result: result.result, date: new Date().toISOString().slice(0, 10).replaceAll("-", ".") });
     try {
       await navigator.clipboard.writeText(text);
       $("pgn").textContent = "Copied";
@@ -580,7 +754,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const action = { ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last" }[e.key];
-    if (!report || !action) return;
+    if (!report || retry || !action || e.target.closest("textarea")) return;
     e.preventDefault();
     goTo(step[action]());
   });
@@ -594,18 +768,23 @@
     const saved = load("chess.game");
     if (!saved) return false;
     const { moves, opts: o } = saved;
-    const next = new chess.Game();
+    const fen = chess.validFen(saved.fen) ? saved.fen : undefined;
+    const next = new chess.Game(fen);
+    const timed = o?.time && o.time.length === 2 && o.time.every((n) => Number.isFinite(n) && n >= 0) &&
+      Number.isFinite(saved.clock?.w) && Number.isFinite(saved.clock?.b);
     if (!Array.isArray(moves) || !o || ![1, 2, 3, 4, 5].includes(o.level) || !["w", "b"].includes(o.human) || !moves.every((m) => next.move(m))) {
       store("chess.game", null);
       return false;
     }
     game = next;
-    opts = o;
+    startFen = fen;
+    opts = { ...o, time: timed ? o.time : null };
+    clock = timed ? { w: saved.clock.w, b: saved.clock.b, since: performance.now() } : null;
     flipped = !!saved.flipped;
     phase = "play";
     ply = moves.length;
     buildBoard();
-    if (saved.result?.reason === "resign") { finish(saved.result); render(); } else afterMove();
+    if (["resign", "timeout", "imported"].includes(saved.result?.reason)) { finish(saved.result); render(); } else afterMove();
     return true;
   }
 

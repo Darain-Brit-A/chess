@@ -30,6 +30,9 @@ function createReview() {
   // Win chance for the side to move in one analysed position.
   const winOf = (p) => p.terminal ? (p.terminal === "checkmate" ? 0 : 50) : winPct(p.cp, p.mate);
 
+  // Winning chance given up by a move; `after` is the analysed position it led to.
+  const lossAfter = (winBefore, after) => Math.max(0, winBefore - (100 - winOf(after)));
+
   // positions: one per board state (moves.length + 1), moves: {uci, san, color, forced}
   function buildReview(positions, moves) {
     const lists = { w: [], b: [] }, counts = { w: {}, b: {} };
@@ -41,7 +44,7 @@ function createReview() {
       const before = positions[i];
       // Delivering mate is always a best move, whichever mate the engine preferred.
       const isBest = m.uci === before.best || positions[i + 1].terminal === "checkmate";
-      const loss = isBest ? 0 : Math.max(0, winOf(before) - (100 - winOf(positions[i + 1])));
+      const loss = isBest ? 0 : lossAfter(winOf(before), positions[i + 1]);
       const label = classify({ loss, isBest, forced: m.forced });
       const accuracy = moveAccuracy(loss);
       if (!m.forced) lists[m.color].push(accuracy);
@@ -49,6 +52,7 @@ function createReview() {
       return {
         ply: i + 1, san: m.san, uci: m.uci, color: m.color, label, loss, accuracy,
         best: isBest ? m.uci : before.best, bestSan: isBest ? m.san : before.bestSan, evalWhite: white(i + 1),
+        line: isBest ? [] : before.line || [], winBefore: winOf(before),
       };
     });
     return {
@@ -59,7 +63,7 @@ function createReview() {
     };
   }
 
-  return { winPct, moveAccuracy, classify, buildReview };
+  return { winPct, moveAccuracy, classify, lossAfter, buildReview };
 }
 
 if (typeof module !== "undefined") module.exports = createReview;

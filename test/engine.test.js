@@ -118,3 +118,29 @@ for (const [name, fen] of [["queen", "8/8/8/4k3/8/8/8/KQ6 w - - 0 1"], ["rook", 
     assert.equal(g.status().reason, "checkmate");
   });
 }
+
+const ask = (message) => {
+  const sent = [];
+  createHandler(chess, engine, review, (m) => sent.push(m), (f) => f())({ id: 1, timeMs: 100, ...message });
+  return sent.at(-1);
+};
+
+test("judge scores one tried move", () => {
+  const moves = "e2e4 e7e5 f1c4 b8c6 d1h5".split(" ");
+  const good = ask({ type: "judge", moves: [...moves, "g7g6"] }).position;
+  const bad = ask({ type: "judge", moves: [...moves, "g8f6"] }).position;
+  assert.ok(review.lossAfter(50, good) < 15, "g6");
+  assert.ok(review.lossAfter(50, bad) > 40, "Nf6");
+});
+
+test("a game played on past a repetition is still analysed", () => {
+  const shuffle = "g1f3 g8f6 f3g1 f6g8";
+  const r = ask({ type: "review", moves: `${shuffle} ${shuffle} e2e4`.split(" ") }).result;
+  assert.ok(r.moves.every((m) => m.best && m.bestSan));
+});
+
+test("a small clock budget is respected", () => {
+  const start = Date.now();
+  engine.pickMove(new Game(), 5, 80);
+  assert.ok(Date.now() - start < 400);
+});

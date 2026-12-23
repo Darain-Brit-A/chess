@@ -98,7 +98,18 @@ button.primary:not(.sq) { height: 40px; background: var(--pen); border-color: va
 #captured .piece + .piece { margin-left: -8px; }
 #captured .piece.w { stroke-width: 2; }
 
-#verdict { min-height: 40px; margin: 0 0 8px; }
+#verdict { min-height: 60px; margin: 0 0 8px; }
+#opening { margin: 0; min-height: 20px; font-size: 13px; color: var(--ink-2); flex: none; }
+#clocks { display: flex; justify-content: space-between; gap: 16px; flex: none; font: 400 28px/32px var(--fig); }
+#clocks div { border-bottom: 3px solid transparent; }
+#clocks div.running { border-bottom-color: var(--pen); }
+#clocks div.low { color: var(--red); }
+details { margin-top: 16px; }
+summary { cursor: pointer; color: var(--pen); }
+textarea { display: block; width: 100%; margin: 8px 0; padding: 8px; font: 13px/18px Consolas, monospace; color: var(--ink); background: #fff; border: 1px solid var(--edge); border-radius: 4px; resize: vertical; }
+summary:focus-visible, textarea:focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; }
+#pasteerror { margin: 8px 0 0; color: var(--blunder); }
+#setup:has(details[open]) .ruled { display: none; }
 .steps { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .joined { display: flex; }
 .joined button:not(.sq) { width: 40px; padding: 0; border-radius: 0; display: grid; place-items: center; }
@@ -149,3 +160,18 @@ dialog::backdrop { background: rgb(24 33 31 / .45); }
   #moves li:nth-child(odd)::before { line-height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Short laptop screens: tighten the scoresheet so review fits without scrolling. */
+@media (min-width: 860px) and (max-height: 720px) {
+  aside { padding: 12px 20px; }
+  #captured { margin-bottom: 4px; }
+  #graph { height: 40px; }
+  #verdict { margin-bottom: 4px; }
+  .steps { margin-bottom: 4px; }
+  #moves { min-height: 56px; }
+  #scores { margin-top: 4px; line-height: 17px; }
+  #scores .accuracy td { font-size: 22px; line-height: 24px; }
+  .actions { padding-top: 8px; gap: 4px; }
+  .actions button:not(.sq) { height: 32px; }
+  button.primary:not(.sq) { height: 32px; }
+}
