@@ -823,6 +823,7 @@
     ply = 0;
     $("pasteerror").textContent = "";
     store("chess.game", null);
+    $("evalbar").hidden = true;
     faceChosenColor();
   };
   $("review").onclick = startReview;

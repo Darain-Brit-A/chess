@@ -54,7 +54,7 @@ main { display: grid; grid-template-columns: var(--size); justify-content: cente
 /* Scoresheet */
 aside { display: flex; flex-direction: column; width: var(--size); padding: 16px; background: var(--sheet); border-radius: 2px; font-variant-numeric: tabular-nums; }
 @media (min-width: 860px) { aside { width: auto; height: var(--size); padding: 20px; overflow-y: auto; } }
-h1, #status { margin: 0; font: 600 20px/28px var(--fig); }
+h1, #status { margin: 0; font: 600 20px/28px var(--fig); text-wrap: balance; }
 aside:has(#setup[hidden]) h1, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex: none; }
 #sound:not(.sq) { flex: none; width: 36px; padding: 0; display: grid; place-items: center; }
@@ -85,7 +85,7 @@ button:not(.sq) { font: inherit; color: var(--ink); background: transparent; bor
 }
 button:not(.sq):active:enabled { transform: scale(.97); }
 .seg label:active { opacity: .8; }
-button:not(.sq):disabled { opacity: .4; cursor: default; }
+button:not(.sq):disabled { color: var(--ink-3); border-color: var(--rule); cursor: default; }
 button:focus-visible:not(.sq), input:focus-visible, #graph:focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; }
 button.primary:not(.sq) { height: 40px; background: var(--pen); border-color: var(--pen); color: #fff; font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 12px; }
@@ -112,17 +112,19 @@ summary:focus-visible, textarea:focus-visible { outline: 2px solid var(--pen); o
 #pasteerror { margin: 8px 0 0; color: var(--blunder); }
 #setup:has(details[open]) .ruled { display: none; }
 .steps { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.joined { display: flex; }
-.joined button:not(.sq) { width: 40px; padding: 0; border-radius: 0; display: grid; place-items: center; }
+.joined { display: flex; flex: 1 0 100%; }
+.joined button:not(.sq) { flex: 1; padding: 0; border-radius: 0; display: grid; place-items: center; }
 .joined button:first-child { border-radius: 4px 0 0 4px !important; }
 .joined button:last-child { border-radius: 0 4px 4px 0 !important; }
 .joined button + button { border-left: 0 !important; }
 .steps svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.steps input { accent-color: var(--pen); }
-#graph { display: block; width: 100%; height: 64px; background: #2a3431; border: 1px solid var(--edge); margin-bottom: 8px; cursor: pointer; }
+.steps label { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-left: auto; cursor: pointer; }
+.steps input { width: 16px; height: 16px; margin: 0; accent-color: var(--pen); }
+#graph { overflow: visible; flex: none; display: block; width: 100%; height: 64px; background: #2a3431; border: 1px solid var(--edge); margin-bottom: 8px; cursor: pointer; }
 
-#moves { flex: none; max-height: 224px; overflow-y: auto; display: grid; grid-template-columns: calc(50% + 20px) 1fr; grid-auto-rows: 28px; align-content: start; margin: 0; padding: 0; list-style: none; counter-reset: n; font-family: var(--fig); }
+#moves { flex: none; max-height: 224px; overflow-y: auto; scroll-snap-type: y proximity; display: grid; grid-template-columns: calc(50% + 20px) 1fr; grid-auto-rows: 28px; align-content: start; margin: 0; padding: 0; list-style: none; counter-reset: n; font-family: var(--fig); }
 @media (min-width: 860px) { #moves { flex: 1 1 0; min-height: 84px; max-height: none; } }
+#moves li { scroll-snap-align: start; }
 #moves li:nth-child(odd) { counter-increment: n; display: flex; }
 #moves li:nth-child(odd)::before { content: counter(n); flex: none; width: 40px; color: var(--ink-3); line-height: 28px; }
 #moves button:not(.sq) { position: relative; height: 28px; padding: 0 8px; border: 0; background: none; opacity: 1; }
@@ -175,6 +177,10 @@ dialog::backdrop { background: rgb(24 33 31 / .45); }
 @media (max-width: 859px), (max-height: 500px) {
   #panel:has(#scores:not([hidden])) .steps { order: -2; }
   #panel:has(#scores:not([hidden])) #verdict { order: -1; }
+  #panel:has(#scores:not([hidden])) :is(.head, #players, #opening) { order: 1; }
+  #panel:has(#scores:not([hidden])) #scores { order: 2; }
+  #panel:has(#scores:not([hidden])) .actions { order: 3; }
+  #panel:has(#scores:not([hidden])) #captured { display: none; }
 }
 @media (max-width: 859px) and (orientation: portrait) {
   main { gap: 8px; align-content: start; }
@@ -182,7 +188,7 @@ dialog::backdrop { background: rgb(24 33 31 / .45); }
 }
 
 /* Short laptop screens: tighten the scoresheet so review fits without scrolling. */
-@media (min-width: 860px) and (max-height: 720px) {
+@media (min-width: 860px) and (max-height: 820px) {
   aside { padding: 12px 20px; }
   #captured { margin-bottom: 4px; }
   #graph { height: 40px; }
