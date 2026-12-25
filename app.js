@@ -901,7 +901,7 @@
     if (["resign", "timeout", "imported"].includes(saved.result?.reason)) { finish(saved.result); render(); } else afterMove();
     // A finished review comes back too, if it belongs to these moves.
     const old = saved.report;
-    if (phase === "over" && old?.moves?.length === moves.length && old.moves.every((m, i) => m.uci === moves[i] && m.reply) &&
+    if (phase === "over" && old?.moves?.length === moves.length && old.moves.every((m, i) => m.uci === moves[i] && m.reply && Object.hasOwn(LABEL, m.label)) &&
       !JSON.stringify(old).includes("<")) {
       report = old;
       ply = Math.max(0, Math.min(moves.length, Number(saved.ply) || 0));
