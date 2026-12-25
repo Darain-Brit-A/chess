@@ -114,3 +114,19 @@ test("PGN accepts long algebraic moves and e.p.", () => {
   const { parsePgn } = require("../chess.js")();
   assert.deepEqual(parsePgn("1. e2-e4 a6 2. e4-e5 d5 3. exd6 e.p.").moves, ["e2e4", "a7a6", "e4e5", "d7d5", "e5d6"]);
 });
+
+test("PGN import takes tags from the first game only", () => {
+  const { parsePgn } = require("../chess.js")();
+  const two = `1. e4 e5\n\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n1. e3 *`;
+  assert.deepEqual(parsePgn(two).moves, ["e2e4", "e7e5"]);
+});
+
+test("PGN import accepts the half symbol and escape lines", () => {
+  const { parsePgn } = require("../chess.js")();
+  assert.equal(parsePgn("% made by a tool\n1. e4 e5 \u00bd-\u00bd").result, "1/2-1/2");
+});
+
+test("an en passant square on the wrong rank is ignored", () => {
+  const { Game } = require("../chess.js")();
+  assert.match(new Game("4k3/3P4/8/8/4p3/8/8/4K3 b - d6 0 1").fen(), / - 0 1$/);
+});

@@ -83,7 +83,7 @@ if (process.argv[2] === "--play") {
   }))).then((parts) => parts.flat());
   (async () => {
     if (ladder) {
-      console.log("Level 5 is limited to 1 second a move here.");
+      console.log("Built-in engine only: the app uses Stockfish from 1500 up. Level 5 gets 1 second a move here.");
       const [from = 1, to = 5] = process.argv.slice(3).map(Number);
       for (let level = from; level < to; level++) report(`level ${level + 1} against ${level}`, await match(["ladder", level]));
     } else {

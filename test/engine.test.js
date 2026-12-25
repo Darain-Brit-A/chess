@@ -161,3 +161,17 @@ test("evaluations are written from White's side", () => {
   assert.equal(review.evalText({ cp: 120, mate: null }, "b"), "-1.2");
   assert.equal(review.evalText({ cp: 0, mate: 2 }, "b"), "Black mates in 2");
 });
+
+test("a position with no engine move still names one", () => {
+  const r = review.buildReview([{ terminal: "draw" }, { terminal: "draw" }], [{ uci: "e1e2", san: "Ke2", color: "w" }]);
+  assert.deepEqual([r.moves[0].best, r.moves[0].bestSan], ["e1e2", "Ke2"]);
+});
+
+test("review reports what a move allows", () => {
+  const r = review.buildReview(
+    [{ cp: 20, mate: null, best: "a2a3", bestSan: "a3" }, { cp: 99999, mate: 2, best: "d8h4", line: ["Qh4"] }],
+    [{ uci: "f2f3", san: "f3", color: "w" }]);
+  assert.equal(r.moves[0].allowsMate, 2);
+  assert.equal(r.moves[0].evalAfter, "Black mates in 2");
+  assert.deepEqual(r.moves[0].reply, ["Qh4"]);
+});

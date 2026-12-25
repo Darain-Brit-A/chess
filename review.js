@@ -76,7 +76,8 @@ function createReview() {
       counts[m.color][label] = (counts[m.color][label] || 0) + 1;
       return {
         ply: i + 1, san: m.san, uci: m.uci, color: m.color, label, loss, accuracy,
-        best: isBest ? m.uci : before.best, bestSan: isBest ? m.san : before.bestSan, evalWhite: white(i + 1),
+        // A drawn position that was played on has no engine move.
+        best: isBest || !before.best ? m.uci : before.best, bestSan: isBest || !before.best ? m.san : before.bestSan, evalWhite: white(i + 1),
         line: isBest ? [] : before.line || [], missedMate,
         evalBefore: evalText(before, m.color), evalAfter: evalText(after, other),
         reply: after.line || [], allowsMate: !isBest && after.mate > 0 ? after.mate : null,

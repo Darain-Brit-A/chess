@@ -47,6 +47,7 @@
   let busy = false; // is the built-in engine searching?
   // Stockfish does the review and the 1500+ levels. The built-in engine covers the
   // easy levels, and everything if Stockfish cannot start.
+  let retryAsk = null; // repeats the search Stockfish is working on
   let fish = null, fishBusy = false, fishBroken = typeof STOCKFISH === "undefined";
   let retry = null; // { game, move, note, done } while practising a mistake
   let clock = null; // { w, b, since } in milliseconds
@@ -97,25 +98,15 @@
       onReply(m);
     };
     const request = { ...message, fen: startFen, id };
-    if (!fishBroken && (message.type !== "move" || message.level >= 3)) { // 6 is the 1250 mix
-      const fail = () => {
-        fishBroken = true;
-        fish?.terminate();
-        fish = null;
-        fishBusy = false;
-        if (id === job) ask(message, onReply);
-      };
-      try {
-        fish ??= startStockfish(STOCKFISH, fail);
-      } catch {
-        return fail();
-      }
-      fishBusy = true;
+    if (message.type !== "move" || message.level >= 3) warm(); // 6 is the 1250 mix
+    if (fish && (message.type !== "move" || message.level >= 3)) {
       const engine = fish;
+      fishBusy = true;
+      retryAsk = () => ask(message, onReply);
       engine.ready.then(() => id === job && stockfishHandle(chess, createReview(), engine, request, (m) => {
-        if (m.type !== "progress") fishBusy = false;
+        if (m.type !== "progress") { fishBusy = false; retryAsk = null; }
         receive(m);
-      })).catch(fail);
+      })).catch(() => giveUp(engine));
       return;
     }
     if (request.level === 6) request.level = 2; // the built-in engine has no 1250
@@ -141,11 +132,23 @@
   function warm() {
     if (fishBroken || fish) return;
     try {
-      fish = startStockfish(STOCKFISH, () => { fishBroken = true; fish = null; });
-      fish.ready.catch(() => {});
+      const engine = startStockfish(STOCKFISH, () => giveUp(engine));
+      fish = engine;
+      engine.ready.catch(() => giveUp(engine));
     } catch {
       fishBroken = true;
     }
+  }
+
+  // Stockfish failed: carry on with the built-in engine, including the search that was waiting.
+  function giveUp(engine) {
+    if (engine !== fish) return; // an engine we already replaced
+    const again = retryAsk;
+    fishBroken = true;
+    fishBusy = false;
+    retryAsk = fish = null;
+    engine.terminate();
+    again?.();
   }
 
   function stopEngine() {
@@ -158,7 +161,7 @@
     // A search cannot be interrupted part way here, so start a fresh engine.
     if (fishBusy) {
       fish.terminate();
-      fish = null;
+      retryAsk = fish = null;
       fishBusy = false;
       warm();
     }
@@ -185,8 +188,9 @@
     const color = running();
     if (!color || left(color) > 0) return false;
     const rival = color === "w" ? "b" : "w";
-    const army = [...squares.keys()].map((n) => game.pieceAt(n)).filter((p) => p?.color === rival && p.type !== "k").map((p) => p.type);
-    const bare = !army.length || (army.length === 1 && "nb".includes(army[0]));
+    const men = [...squares.keys()].map((n) => game.pieceAt(n)).filter((p) => p && p.type !== "k");
+    const army = men.filter((p) => p.color === rival).map((p) => p.type);
+    const bare = !army.length || (army.length === 1 && "nb".includes(army[0]) && !men.some((p) => p.color === color));
     clock[color] = 0;
     finish({ over: true, result: bare ? "1/2-1/2" : rival === "w" ? "1-0" : "0-1", reason: "timeout" });
     save();
@@ -327,7 +331,7 @@
     $("result").hidden = phase !== "over" || !!report;
     if (phase === "setup") return;
     $("result").textContent = result?.result === "1/2-1/2" ? "\u00bd-\u00bd" : result?.result ?? "";
-    $("players").hidden = !players;
+    $("players").hidden = !players || (players.white === "White" && players.black === "Black");
     $("players").textContent = players ? `${players.white} vs ${players.black}` : "";
     $("opening").textContent = startFen ? "" : book.name(uciList().slice(0, ply));
     drawClocks();
@@ -380,7 +384,8 @@
     if (current) list.scrollTop = current.offsetTop - list.offsetTop - list.clientHeight / 2;
     else list.scrollTop = phase === "play" ? list.scrollHeight : 0;
 
-    $("verdict").hidden = $("graph").hidden = $("scores").hidden = !report;
+    $("verdict").hidden = $("scores").hidden = !report;
+    $("graph").toggleAttribute("hidden", !report); // SVG has no .hidden
     document.querySelector(".steps").hidden = phase === "play" || !history.length;
     $("nextbad").hidden = $("showbest").parentElement.hidden = !report;
     $("evalbar").hidden = !report;
@@ -396,7 +401,8 @@
     $("resign").hidden = phase !== "play";
     $("rematch").hidden = phase !== "over" || !!players;
     $("undo").hidden = phase !== "play" || !!clock; // no take-backs against the clock
-    $("undo").disabled = !history.length || (opts.cpu && opts.human === "b" && history.length < 2);
+    const youMoveFirst = (startFen?.split(" ")[1] ?? "w") === opts.human;
+    $("undo").disabled = history.length < (!opts.cpu || youMoveFirst ? 1 : 2);
   }
 
   function renderReport() {
@@ -457,22 +463,28 @@
     (m.label === "mistake" || m.label === "blunder") && (!me() || m.color === me()));
 
   // ---- Game flow ----
-  function start(form) {
-    stopEngine();
-    const data = new FormData(form);
-    const color = data.get("color");
-    opts = {
+  function readOptions() {
+    const data = new FormData($("setup")), color = data.get("color"), time = data.get("time");
+    return {
       cpu: data.get("mode") === "cpu",
       level: Number(data.get("level")),
       human: color === "r" ? (Math.random() < .5 ? "w" : "b") : color,
+      time: time ? time.split("+").map(Number) : null,
     };
-    opts.time = data.get("time") ? data.get("time").split("+").map(Number) : null;
+  }
+
+  function start() {
+    stopEngine();
+    opts = readOptions();
     begin(undefined);
   }
 
+  // Pasted text can have odd spacing or a bogus en passant square.
+  const tidyFen = (fen) => fen && new chess.Game(fen).fen();
+
   function begin(fen) {
-    startFen = fen;
-    game = new chess.Game(fen);
+    startFen = tidyFen(fen);
+    game = new chess.Game(startFen);
     phase = "play";
     result = report = selected = retry = players = null;
     ply = 0;
@@ -496,16 +508,14 @@
     fail("");
     if (chess.validFen(text)) {
       stopEngine();
-      const data = new FormData($("setup"));
-      const color = data.get("color");
-      opts = { cpu: data.get("mode") === "cpu", level: Number(data.get("level")), human: color === "r" ? "w" : color, time: data.get("time") ? data.get("time").split("+").map(Number) : null };
+      opts = readOptions();
       $("paste").value = "";
       return begin(text.trim());
     }
     let parsed;
     try { parsed = chess.parsePgn(text); } catch (e) { return fail(e.message); }
     stopEngine();
-    startFen = parsed.fen;
+    startFen = tidyFen(parsed.fen);
     game = new chess.Game(startFen);
     for (const uci of parsed.moves) game.move(uci);
     const mine = new FormData($("setup")).get("mine") || undefined;
@@ -513,7 +523,9 @@
     players = cleanPlayers(parsed.tags.White, parsed.tags.Black, parsed.tags.Date);
     clock = retry = report = selected = null;
     flipped = mine === "b";
-    result = { over: true, result: parsed.result, reason: "imported" };
+    // A PGN without a result can still end on the board.
+    const status = game.status();
+    result = parsed.result === "*" && status.over ? status : { over: true, result: parsed.result, reason: "imported" };
     phase = "over";
     ply = parsed.moves.length;
     $("paste").value = "";
@@ -652,7 +664,7 @@
       if (retry !== current) return;
       if (answer.type === "error") return solve("Could not check that move. Try again.", false);
       const { label } = createReview().grade(move.before, answer.position);
-      if (["excellent", "good"].includes(label)) solve(`${record.san} is good too. The engine liked ${move.bestSan}.`, true);
+      if (["best", "excellent", "good"].includes(label)) solve(`${record.san} is good too. The engine liked ${move.bestSan}.`, true);
       else solve(`${record.san} still loses ground. Try again.`, false);
     });
   }
@@ -758,7 +770,7 @@
     squares.get(names[row * 8 + col]).focus();
   });
 
-  $("setup").addEventListener("submit", (e) => { e.preventDefault(); start(e.target); });
+  $("setup").addEventListener("submit", (e) => { e.preventDefault(); start(); });
   const CHOICES = ["mode", "level", "color", "time"];
   const showChoices = () => {
     const cpu = $("setup").elements.mode.value === "cpu";
@@ -787,9 +799,9 @@
     afterMove();
   };
   $("resign").onclick = () => {
-    const loser = opts.cpu ? opts.human : game.turn;
-    if (!confirm(`Resign as ${COLORS[loser]}?`)) return;
-    finish({ over: true, result: loser === "w" ? "0-1" : "1-0", reason: "resign" });
+    const quitter = opts.cpu ? opts.human : game.turn;
+    if (!confirm(`Resign as ${COLORS[quitter]}?`)) return;
+    finish({ over: true, result: quitter === "w" ? "0-1" : "1-0", reason: "resign" });
     save();
     render();
     sound("end");
@@ -854,7 +866,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const action = { ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last" }[e.key];
-    if (phase === "play" || phase === "setup" || retry || !action || e.target.closest("textarea, input")) return;
+    if (phase === "play" || phase === "setup" || retry || !action || e.target.closest("textarea, input:not([type=checkbox])")) return;
     e.preventDefault();
     goTo(step[action]());
   });

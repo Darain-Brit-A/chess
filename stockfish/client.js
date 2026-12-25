@@ -92,13 +92,15 @@ ${bundle.js}`;
   const worker = new Worker(url);
   let receive = () => {};
   const engine = createStockfishSearch({ send: (c) => worker.postMessage(c), listen: (f) => { receive = f; } });
+  let timer;
   const ready = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Stockfish did not start")), 10000);
+    timer = setTimeout(() => reject(new Error("Stockfish did not start")), 10000);
     worker.onerror = (e) => { clearTimeout(timer); reject(new Error(e.message)); onFail(); };
     worker.onmessage = (e) => receive(e.data);
     engine.start().then(() => { clearTimeout(timer); resolve(); });
   });
-  return { ...engine, ready, terminate: () => { worker.terminate(); URL.revokeObjectURL(url); } };
+  // A stopped engine never becomes ready, and must not report that as a failure later.
+  return { ...engine, ready, terminate: () => { clearTimeout(timer); worker.terminate(); URL.revokeObjectURL(url); } };
 }
 
 if (typeof module !== "undefined") module.exports = { createStockfishSearch, stockfishHandle };

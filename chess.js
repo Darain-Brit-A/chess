@@ -102,6 +102,7 @@ function createChess() {
 
     // Is there a legal en passant capture by `side` onto `target`?
     canTakeEp(target, side) {
+      if (target >> 4 !== (side ? 2 : 5)) return false; // only rank 3 for Black, rank 6 for White
       const b = this.board, pawnSq = target + (side ? 16 : -16);
       if (b[pawnSq] !== (PAWN | ((side ^ 1) << 3))) return false;
       for (const df of [-1, 1]) {
@@ -381,8 +382,14 @@ function createChess() {
   function parsePgn(text) {
     if (text.length > 200000) throw new Error("That text is too long");
     const tags = {};
-    let body = text.replace(/\[(\w+)\s+"((?:\\.|[^"\\])*)"\]/g, (_, key, value) => { tags[key] ??= value; return ""; });
-    body = body.replace(/\{[^}]*\}/g, " ").replace(/;[^\n]*/g, " ");
+    let body = text.replace(/^%.*$/gm, " ").replace(/\u00bd-\u00bd/g, "1/2-1/2");
+    // The first run of tags, unless moves come before it, in which case it belongs to a later game.
+    const header = /(?:\[\w+\s+"(?:\\.|[^"\\])*"\]\s*)+/.exec(body);
+    if (header && !/\b[a-h][1-8]\b|O-O/.test(body.slice(0, header.index))) {
+      for (const [, key, value] of header[0].matchAll(/\[(\w+)\s+"((?:\\.|[^"\\])*)"\]/g)) tags[key] ??= value;
+      body = body.slice(header.index + header[0].length);
+    }
+    body = body.replace(/\{[^}]*\}/g, " ").replace(/;[^\n]*/g, " ").split(/\[\w+\s+"/)[0];
     for (let previous; previous !== body;) { previous = body; body = body.replace(/\([^()]*\)/g, " "); }
     const fen = tags.FEN;
     if (fen && !validFen(fen)) throw new Error("The starting position is not valid");

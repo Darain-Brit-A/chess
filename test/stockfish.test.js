@@ -42,3 +42,18 @@ test("review reads scores and lines at full strength", async () => {
   assert.deepEqual(r.moves[2].line, ["d4", "exd4"]);
   assert.equal(r.moves[3].label, "best");
 });
+
+test("uses the starting position, the clock budget and the 1250 strength", async () => {
+  const fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
+  const { sent } = await run({ type: "move", level: 6, fen, budgetMs: 50 }, [["bestmove e2e4"]]);
+  assert.ok(sent.includes(`position fen ${fen}`));
+  assert.ok(sent.includes("go movetime 50"));
+  assert.ok(sent.includes("setoption name UCI_Elo value 1320"));
+});
+
+test("judges one position, and calls bare kings a draw without searching", async () => {
+  const judged = await run({ type: "judge", moves: ["e2e4"] }, [["info depth 8 score cp -30 pv e7e5", "bestmove e7e5"]]);
+  assert.equal(judged.posted[0].position.cp, -30);
+  const drawn = await run({ type: "judge", fen: "4k3/8/8/8/8/8/8/4K3 w - - 0 1" }, []);
+  assert.equal(drawn.posted[0].position.terminal, "draw");
+});
